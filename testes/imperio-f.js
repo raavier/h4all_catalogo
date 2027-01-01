@@ -2,6 +2,8 @@
 import { orbitas } from './imperio2.js';
 const abre = P => { P.it = P.jogo(); P.ano = 0; P.avanca(); return P; };
 const SITIO = { massbeam: s => s.nome.startsWith('Io'), fusioncandle: s => s.nome.startsWith('Neptune Aerostat'), protium: s => s.tipo === 'H', antimatter: s => s.tipo === 'S', terraform: s => s.atm && !s.nome.startsWith('Mars'), beehive: s => s.sinodico, aerostat: s => s.atm && /erostat/.test(s.nome), artificial: s => s.bio };
+/** Suportes de sobra para um TW Thruster: geradores que não usam o Sol, reatores e radiadores. */
+export const sobraDe = (P, pede) => { const l = [], poe = (t, n, g, x = {}) => { for (let i = 0; i < n; i++) { const b = P.baralhos[t], usada = y => P.todas().some(z => z.c.id === y.id) || l.some(z => z.id === y.id), a = [...P.carta.values()].filter(y => y.tipo === t && !usada(y) && g(y)).sort((y, z) => (y.v.pede ? 1 : 0) + (y.v.pede?.ger ? 2 : 0) - (z.v.pede ? 1 : 0) - (z.v.pede?.ger ? 2 : 0))[0]; if (a) { if (b.includes(a.id)) b.splice(b.indexOf(a.id), 1); l.push({ id: a.id, lado: 'v', ...x }); } } }; if (pede?.ger) poe('generator', 2, y => !y.v.mod?.solar && y.v.da?.ger?.includes(pede.ger)); poe('reactor', 3, () => true); poe('radiator', 6, () => true, { peso: 'p' }); return l; };
 export function imperioF(P, f) {
   const M = P.M, no = n => M.porNome.get(n) ?? M.nos.find(x => x.nome === n).id, casa = n => { P.claims.add(n); P.fabricas.set(n, 0); }, achaCarta = id => { const t = P.carta.get(id).tipo, b = t === 'colonist' ? P.filaC : P.baralhos[t], i = b.indexOf(id); if (i >= 0) b.splice(i, 1); return id; }, pega = (t, g = () => true) => { const b = P.baralhos[t]; return b.splice(b.findIndex(id => g(P.carta.get(id))), 1)[0]; };
   const id = achaCarta([...P.carta.values()].find(c => c.r?.futuro === f).id), tipo = P.carta.get(id).tipo, humanos = () => { const i = P.filaC.findIndex(x => x !== id && !P.carta.get(x).robo); return { id: P.filaC.splice(i, 1)[0], lado: 'r' }; };
@@ -25,8 +27,7 @@ export function imperioF(P, f) {
   onde ??= ancora(os.find(x => agua(x).some(n => M.nos[n].z < 4)));
   if (f !== 'aerostat' && !P.p.bernal2) { const o = os.find(x => agua(x).length && agua(x).every(n => !P.fabricas.has(n) && !M.nos[n].site.nome.startsWith('Venus') && M.nos[n].z < 5)); ancora(o); }
   const k = P.p.bernal2?.no === onde ? 'bernal2' : 'posto1', junto = [];
-  /** Suportes de sobra para um TW Thruster: geradores que não usam o Sol, reatores e radiadores. */
-  const sobra = pede => { const l = [], poe = (t, n, g, x = {}) => { for (let i = 0; i < n; i++) { const b = P.baralhos[t], usada = y => P.todas().some(z => z.c.id === y.id) || l.some(z => z.id === y.id), a = [...P.carta.values()].filter(y => y.tipo === t && !usada(y) && g(y)).sort((y, z) => (y.v.pede ? 1 : 0) + (y.v.pede?.ger ? 2 : 0) - (z.v.pede ? 1 : 0) - (z.v.pede?.ger ? 2 : 0))[0]; if (a) { if (b.includes(a.id)) b.splice(b.indexOf(a.id), 1); l.push({ id: a.id, lado: 'v', ...x }); } } }; if (pede?.ger) poe('generator', 2, y => !y.v.mod?.solar && y.v.da?.ger?.includes(pede.ger)); poe('reactor', 3, () => true); poe('radiator', 6, () => true, { peso: 'p' }); return l; };
+  const sobra = pede => sobraDe(P, pede);
   if (tipo === 'gw') junto.push(...sobra(P.carta.get(id).r.pede));
   const s = P.cria(k, onde); s.cartas.unshift(...junto.map(c => ({ ...c }))); if (gente) s.cartas.unshift(humanos());
   if (tipo === 'freighter') { P.p.cargueiro = { no: onde, cartas: [{ id, lado: 'r' }], ft: 0 }; if (P.fabricas.has(onde)) P.grande = onde; } else s.cartas.unshift({ id, lado: 'r' });

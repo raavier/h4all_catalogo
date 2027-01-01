@@ -15,7 +15,7 @@ export const IDEO = {
 };
 export const TODAS = [...RODA, 'centrist'];
 /** A ideologia de cada cor de Crew e de Colonist (B6b). */
-export const POL = { cinza: 'individuality', vermelho: 'freedom', branco: 'honor', amarelo: 'unity', roxo: 'authority', verde: 'equality', gray: 'individuality', red: 'freedom', white: 'honor', yellow: 'unity', purple: 'authority', green: 'equality' };
+export const POL = { cinza: 'individuality', vermelho: 'freedom', branco: 'honor', amarelo: 'unity', roxo: 'authority', verde: 'equality', gray: 'individuality', red: 'freedom', white: 'honor', yellow: 'unity', purple: 'authority', green: 'equality', robot: 'equality' };
 /** O Purge Roll: qual ideologia perde um delegado com cada número do dado. */
 export const PURGA = [null, 'freedom', 'honor', 'unity', 'authority', 'equality', 'individuality'];
 export const vizinhas = i => { if (i === 'centrist') return RODA; const k = RODA.indexOf(i); return [RODA[(k + 5) % 6], RODA[(k + 1) % 6], 'centrist']; };
@@ -34,6 +34,8 @@ export const comPolitica = Base => class extends Base {
   get totalDeleg() { return TODAS.reduce((a, i) => a + this.deleg[i], 0); }
   /** Delegados, fábricas e naves-fábrica saem dos mesmos 7 cubos (I7f). */
   get reserva() { return 7 - this.cubos - this.totalDeleg; }
+  /** Quantos delegados o Lobby gasta. */
+  get gastaLobby() { return 1; }
   get custoLobby() { return this.lei === 'unity' && !this.anarquia ? 0 : 1; }
   get desfiles() { return this.guardadas.filter(g => g.vp > 1).length; }
   get finao() { const f = super.finao; return this.assistencia ? Math.ceil(f / 2) : f; }
@@ -45,8 +47,11 @@ export const comPolitica = Base => class extends Base {
   poeDeleg(i, porque) { this.deleg[i]++; this.votar = true; this.diz(`Um delegado seu entrou em ${IDEO[i].nome}${porque ? `: ${porque}` : ''}.`, { k: 'politica' }); }
 
   // ---------- votação (O3) ----------
+  /** Quantos votos tem um delegado, e quantos mudam de lugar num Fundraise. */
+  get pesoVoto() { return 1; }
+  get mudancas() { return 1; }
   * apura(final) {
-    this.votar = false; const n = i => this.deleg[i] + (final ? this.legado[i] : 0), m = Math.max(...TODAS.map(n)), antes = this.lei; let nova = 'centrist';
+    this.votar = false; const n = i => this.deleg[i] * this.pesoVoto + (final ? this.legado[i] : 0), m = Math.max(...TODAS.map(n)), antes = this.lei; let nova = 'centrist';
     if (m) { const l = TODAS.filter(i => n(i) === m); nova = l.length === 1 ? l[0] : (yield* this.escolhe(`${final ? 'Votação final' : 'Votação'}: empate em ${m}. Qual lei fica ativa?`, l.map(i => ({ k: 'lei', i, texto: `${IDEO[i].nome}${i === antes ? ', a de agora' : ''}` })), { k: 'politica' })).i; }
     this.lei = nova; if (nova !== antes) this.diz(`A lei ativa passou de ${IDEO[antes].nome} para ${IDEO[nova].nome}, ${m ? `com ${final ? plural(m, 'voto', 'votos') : deleg(m)}` : 'porque não há delegados'} (O3).`, { k: 'politica' }); else if (final) this.diz(`Votação final: ${IDEO[nova].nome} continua sendo a lei (O6a).`, { k: 'politica' });
   }
@@ -64,14 +69,14 @@ export const comPolitica = Base => class extends Base {
   representa(c) { const x = this.carta.get(c.id ?? c), f = x[x.tipo === 'crew' ? x.lado : 'f']; this.fila4.push({ t: 'representa', quem: f.nome, pol: x.cor ?? x.pol }); }
   faz_colonia(r) { const tinha = this.colonias.has(r.no); super.faz_colonia(r); if (!tinha && this.colonias.has(r.no)) this.representa(r.id ?? this.crew.id); }
   exomigra() { const r = super.exomigra?.(); if (r) this.representa(this.p.leo.cartas.at(-1)); return r; }
-  * op_homestead(r) { const n = this.colonias.size, antes = this.filaC.length; yield* super.op_homestead(r); if (this.colonias.size > n && this.filaC.length > antes) this.representa(this.filaC.at(-1)); }
+  * op_homestead(r) { const n = this.colonias.size, fs = [this.filaC, this.filaS ?? []], antes = fs.map(f => f.length); yield* super.op_homestead(r); const f = fs.find((x, i) => x.length > antes[i]); if (this.colonias.size > n && f) this.representa(f.at(-1)); }
   * op_industrializar(r) { const gente = this.ehHumano && [r.robo, r.ref, ...(r.sup ?? [])].filter(id => id && (id === this.crew.id || this.ehHumano({ id }))), n = this.colonias.size; yield* super.op_industrializar(r); if (gente?.length && this.colonias.size > n) this.representa(gente[0]); }
 
   // ---------- Lobby (O4) ----------
   livres(nao) {
-    const l = super.livres(nao); for (const i of TODAS) { const m = this.semLobby(i), o = { k: 'lobby', i, texto: `Lobby: usar a lei de ${IDEO[i].nome} este ano${this.custoLobby ? ', por 1 Aqua e 1 delegado' : ', por 1 delegado'}` }; if (m) nao.push({ ...o, motivo: m, regra: 'O4' }); else l.push(o); } return l;
+    const l = super.livres(nao); for (const i of TODAS) { const m = this.semLobby(i), o = { k: 'lobby', i, texto: `Lobby: usar a lei de ${IDEO[i].nome} este ano, ${[this.custoLobby && '1 Aqua', this.gastaLobby && '1 delegado'].filter(Boolean).join(' e ').replace(/^(.)/, 'por $1') || 'de graça'}` }; if (m) nao.push({ ...o, motivo: m, regra: 'O4' }); else l.push(o); } return l;
   }
-  faz_lobby(r) { const c = this.custoLobby; this.p.leo.ft -= c; this.deleg[r.i]--; this.lobby = r.i; this.votar = true; this.diz(`Lobby: ${IDEO[r.i].lei} vale para você até o fim do ano. Custou 1 delegado${c ? ' e 1 Aqua' : ''} (O4).`, { k: 'politica' }); }
+  faz_lobby(r) { const c = this.custoLobby; this.p.leo.ft -= c; const g = this.gastaLobby; this.deleg[r.i] -= g; this.lobby = r.i; this.votar = true; this.diz(`Lobby: ${IDEO[r.i].lei} vale para você até o fim do ano. ${g ? 'Custou 1 delegado' : 'O delegado fica'}${!g && c ? '. Custou 1 Aqua' : c ? ' e 1 Aqua' : ''} (O4).`, { k: 'politica' }); }
 
   // ---------- operações que as leis mudam ----------
   pesquisa(t) {
@@ -93,7 +98,7 @@ export const comPolitica = Base => class extends Base {
   * op_renda() {
     const n = this.rendeF; this.operou = true; this.p.leo.ft += n; this.diz(`Fundraise: +${aquas(n)}${this.leiVale('honor') ? `, 1 por glória que você trouxe para casa (4G3g)` : ''}. Você tem ${this.aquas}.`, { k: 'dinheiro' });
     const onde = TODAS.filter(i => i === this.ideoMinha || this.deleg[i]), cheio = this.reserva <= 0; if (!cheio || this.totalDeleg) { const r = yield* this.escolhe('Fundraise: pôr um delegado novo?', [...onde.map(i => ({ k: 'poe', i, texto: `Em ${IDEO[i].nome}${i === this.ideoMinha ? ', a ideologia da sua Crew' : ''}${cheio ? ', tirando outro' : ''}` })), { k: 'nao', texto: 'Não pôr', passa: true }], { k: 'politica', sempre: true }); if (r.k === 'poe') { this.poeDeleg(r.i); yield* this.cabeCubos(); } }
-    if (this.totalDeleg) { const r = yield* this.escolhe('Fundraise: mudar um delegado de lugar?', [...TODAS.filter(i => this.deleg[i]).flatMap(de => vizinhas(de).map(i => ({ k: 'muda', de, i, texto: `${IDEO[de].nome} → ${IDEO[i].nome}` }))), { k: 'nao', texto: 'Deixar como está', passa: true }], { k: 'politica', sempre: true }); if (r.k === 'muda') { this.deleg[r.de]--; this.deleg[r.i]++; this.votar = true; this.diz(`Um delegado seu foi de ${IDEO[r.de].nome} para ${IDEO[r.i].nome} (O2b).`, { k: 'politica' }); } }
+    for (let j = 0; j < this.mudancas && this.totalDeleg; j++) { const r = yield* this.escolhe('Fundraise: mudar um delegado de lugar?', [...TODAS.filter(i => this.deleg[i]).flatMap(de => vizinhas(de).map(i => ({ k: 'muda', de, i, texto: `${IDEO[de].nome} → ${IDEO[i].nome}` }))), { k: 'nao', texto: 'Deixar como está', passa: true }], { k: 'politica', sempre: true }); if (r.k !== 'muda') break; { this.deleg[r.de]--; this.deleg[r.i]++; this.votar = true; this.diz(`Um delegado seu foi de ${IDEO[r.de].nome} para ${IDEO[r.i].nome} (O2b).`, { k: 'politica' }); } }
     if (this.votar) yield* this.apura(); yield* this.depoisDoFundraise();
   }
   * depoisDoFundraise() {}
@@ -110,7 +115,7 @@ export const comPolitica = Base => class extends Base {
   /** O Mishap Insurance cobre isto? A lei ativa vale de graça; senão, dá para comprar com Lobby. */
   * temSeguro(oque) {
     if (!this.deleg.centrist) return false; if (this.lei === 'centrist' && !this.anarquia) return true; const c = this.custoLobby; if (this.lobby || this.aquas < c) return false;
-    const r = yield* this.escolhe(`Mishap Insurance: fazer Lobby agora para cobrir ${oque}?`, [{ k: 'seguro', texto: `Sim: gasta 1 delegado de Centrist${c ? ' e 1 Aqua' : ''}` }, { k: 'nao', texto: 'Não', passa: true }], { k: 'politica', sempre: true }); if (r.k === 'nao') return false; this.p.leo.ft -= c; this.deleg.centrist--; this.lobby = 'centrist'; yield* this.apura(); return true;
+    const r = yield* this.escolhe(`Mishap Insurance: fazer Lobby agora para cobrir ${oque}?`, [{ k: 'seguro', texto: `Sim: gasta 1 delegado de Centrist${c ? ' e 1 Aqua' : ''}` }, { k: 'nao', texto: 'Não', passa: true }], { k: 'politica', sempre: true }); if (r.k === 'nao') return false; this.p.leo.ft -= c; this.deleg.centrist -= this.gastaLobby; this.lobby = 'centrist'; yield* this.apura(); return true;
   }
   * seguroDe(nome, m) { if (m > 0 && (yield* this.temSeguro(`${nome}, por ${aquas(m)}`))) { this.p.leo.ft += m; this.diz(`Mishap Insurance: ${nome} tinha massa ${m}, e o seguro pagou ${aquas(m)} (O5g).`, { k: 'dinheiro' }); } }
   * viraAno() { const fim = yield* super.viraAno(); if (this.assistencia && this.seasonDe(this.ano + 1) !== 'blue') { this.assistencia = false; this.diz('A season azul acabou, e a ajuda internacional também: o FINAO volta ao preço normal.', { k: 'sol' }); } return fim; }

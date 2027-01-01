@@ -6,12 +6,12 @@ import { PARES } from './m4.js';
 const aquas = n => plural(n, 'Aqua', 'Aquas'), nome = i => IDEO[i].nome;
 /** Quão difícil é cumprir: 0 é fácil, acima de 3 é melhor não aceitar. E a razão. */
 export function dureza(P, c, vai) {
-  const p = c.regra[0]; let d = (c.regra.length - 1) * 1.3 + c.f.massa * .3, pq; if (p.flybys || p.entra != null || p.trecho || p.espaco != null) return { d: 6, pq: 'o caminho que ele pede é difícil de planejar' }; if (p.planta) return { d: 6, pq: 'ele pede uma usina inteira num site já perdido' };
+  const p = c.regra[0]; let d = (c.regra.length - 1) * 1.3 + c.f.massa * .3, pq; if (p.isobanco) return P.isoNo != null ? { d: 2.5 + c.f.massa * .2, pq: 'é só levar a carta até o isobank' } : { d: 6, pq: 'ele pede um isobank, e ainda não há nenhum' }; if (p.cintos || p.anel || p.esporte || p.chipjack) return { d: 6, pq: 'ele pede uma façanha difícil de planejar' }; for (const k of ['aum', 'buggy', 'gw', 'nascido']) if (c.regra.some(x => x[k])) d += 1.5; if (p.flybys || p.entra != null || p.trecho || p.espaco != null) return { d: 6, pq: 'o caminho que ele pede é difícil de planejar' }; if (p.planta) return { d: 6, pq: 'ele pede uma usina inteira num site já perdido' };
   if (p.colonia) return P.colonias.size >= (c.regra.filter(x => x.colonia).length) ? { d: 1.5, pq: 'você já tem a colônia que ele pede' } : { d: 6, pq: 'ele pede uma colônia que você não tem' }; if (vai) { const l = vai.filter(n => P.serveC(p, n)).length; if (P._guia?.meta != null && P.serveC(p, P._guia.meta)) return { d: d - 2, pq: `${P.nome(P._guia.meta)}, o destino do foguete que você está montando, serve` }; return l ? { d: d + .5, pq: `${l === 1 ? 'um site que serve está' : `${l} sites que servem estão`} ao alcance do foguete que você está montando` } : { d: d + 5, pq: 'o foguete que você está montando não chega a um site que sirva' }; }
   const l = P.M.nos.filter(n => !n.pouso && P.serveC(p, n.id) && n.z <= 3).length; d += 3; if (l >= 6) pq = `${l} sites até a zona de Marte servem`; else if (l) { d += 2.6; pq = l === 1 ? 'só um site por perto serve' : `só ${l} sites por perto servem`; } else { d += 5; pq = 'nenhum site até a zona de Marte serve'; }
   return { d, pq };
 }
-const serve = (P, id, vai) => { const c = P.carta.get(id); return !P.semEste(id) && dureza(P, c, vai).d <= 3.2; }, resta = P => P.cen.max - P.ano;
+const serve = (P, id, vai) => { const c = P.carta.get(id); return !P.semEste(id) && dureza(P, c, vai).d <= 3.2; }, resta = P => (P.fimEstelar ?? P.cen.max) - P.ano;
 /** Os baralhos cuja carta de cima vale a pena. */
 const bons = P => P.contrato || resta(P) < 8 ? [] : Object.keys(PARES).filter(b => P.baralhosC[b][0] && serve(P, P.baralhosC[b][0], P._guia?.vai));
 /** Quanto vale ter esta lei ativa agora. */

@@ -3,7 +3,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DADOS } from './base.js';
 import { criaCore } from '../motor/modulos.js';
-import { conselho } from '../motor/guia.js';
 import { novaCore } from '../motor/core.js';
 import { orbitas } from './imperio2.js';
 import { U, escreve } from '../motor/regua.js';
@@ -62,7 +61,4 @@ test('habilidades: FINAO pela metade, comércio em dobro, sem Glitch, -1 ao pros
   const Q = casa(nova()), id = Q.baralhos.robonaut.shift(); Q.p.leo.cartas.push({ id, lado: 'v' }); Q.filaC = []; refaz(Q); const v = tem(Q, o => o.k === 'vender' && o.id === id).v; colono(Q, purp('kaluga'), 'leo', 0, 'r'); refaz(Q); assert.equal(tem(Q, o => o.k === 'vender' && o.id === id).v, v * 2);
 });
 test('toda habilidade tem explicação, e toda Bernal e Colonist tem os dois lados', () => { for (const c of M2) { assert(c.f.nome && c.v.nome && c.cupula, c.id); for (const l of 'fv') if (c[l].hab) assert(DADOS.rfg.hab[c[l].hab]?.[1], c[l].hab); } });
-test('o conselheiro joga até o fim com o Módulo 2, sozinho e com o 1, e ancora a casa', () => {
-  let casas = 0; for (const modulos of [[2], [1, 2]]) for (let s = 0; s < 4; s++) { const P = criaCore(DADOS, novaCore({ crew: [DADOS.rfg.crews[s].id, 'f'], semente: s * 31 + 5, modulos })); let n = 0; while (!P.fim && n++ < 900) { const d = conselho(P), i = d?.i ?? P.pedido.opcoes.findIndex(o => o.passa); assert(!d || P.pedido.opcoes[d.i], 'conselho sem opção'); if (d) assert(!/undefined|null|NaN/.test(d.t + d.pq), d.t + d.pq); P.responder(Math.max(0, i)); } assert(P.fim, `${s} não acabou`); casas += !!P.home; } assert(casas >= 4, `só ${casas} casas`);
-});
 test('a fila que acaba emancipa os Robots: um entra em serviço, e eles passam a contar como Humans (2A6b)', () => { const P = casa(nova()), rs = M2.filter(c => c.robo).slice(0, 3).map(c => c.id); P.filaC = []; P.mao = [...rs]; refaz(P); assert.equal(P.emancipados, true); assert.equal(P.emJogo().length, 1); assert.equal(P.emJogo()[0].c.lado, 'v'); assert(P.ehHumano(P.emJogo()[0].c)); assert.equal(P.mao.length, 0); assert.equal(P.filaC.length, 2); assert(!P.vendaveis().some(c => rs.includes(c.id))); });

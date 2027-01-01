@@ -44,7 +44,7 @@ export const comModulo1 = Base => class extends Base {
   ligadoNave(m) { return this.deTanque ? super.ligadoNave(m) : this.freteMotor && this.naveP ? liga(this.M, this.ligavelNave, this.freteMotor, this.ctx) : null; }
   get cartasNave() { return this.deTanque ? super.cartasNave : this.frete ? [this.frete.c] : []; }
   get regras() {
-    const r = super.regras; if (this.deTanque || !this.frete) return r; const z = !this.powersat && ZONA_SOLAR[this.frete.f.hab];
+    const r = super.regras; if (this.deTanque || this.sel === 'estelar' || !this.frete) return r; const z = !this.powersat && ZONA_SOLAR[this.frete.f.hab];
     return { ...r, ...(this.frota ? { fabricas: { has: no => this.fabricas.has(no) || this.claims.has(no) } } : {}), ...(z ? { zonaMax: Math.min(r.zonaMax, z[0]), zonaTxt: `${this.frete.f.nome} é aquecido pelo Sol: sem Powersat, só vai até a zona de ${z[1]}.` } : {}) };
   }
   naves() {
@@ -110,10 +110,12 @@ export const comModulo1 = Base => class extends Base {
   /** Falhou o elevador, e quem fazia a obra não era um cubo? */
   perdeObra() { return false; }
   rendeIso() { return 1; }
+  /** Esta fábrica faz o seu isótopo? */
+  fazIso(no) { return this.M.nos[no].site.tipo === this.isoTipo; }
   operacoes(nao) {
     const l = super.operacoes(nao), ja = this.operou, op = (pode, o, motivo, regra) => pode && !ja ? l.push(o) : !ja && nao.push({ ...o, motivo, regra });
-    for (const c of this.p.leo.cartas) if (c.lado === 'v' && this.carta.get(c.id).esp === 'any') op(false, { k: 'vender', id: c.id, texto: `Free Market: vender ${this.face(c).nome}` }, 'Um Freighter de tipo ANY qualquer fábrica faz: ninguém em LEO paga por ele.', '1A8a');
-    if (this.isoTipo) { const fs = [...this.fabricas.keys()], bons = fs.filter(no => this.M.nos[no].site.tipo === this.isoTipo); for (const no of bons) op(this.lugares(no, this.rendeIso(no)).length, { k: 'isotopo', no, n: this.rendeIso(no), texto: `Factory Refuel em ${this.nome(no)}: ${plural(this.rendeIso(no), 'tanque', 'tanques')} de isótopo ${this.isoTipo}` }, 'Não há stack aqui nem vaga para um posto novo.', '1C1a'); if (fs.length && !bons.length) op(false, { k: 'isotopo', texto: 'Factory Refuel de isótopo' }, `O seu GW Thruster usa isótopo de tipo ${this.isoTipo}, e ele só se faz numa fábrica de tipo ${this.isoTipo}.`, '1Cb'); }
+    for (const c of this.p.leo.cartas) if (c.lado === 'v' && this.carta.get(c.id).esp === 'any') op(false, { k: 'vender', id: c.id, texto: `Free Market: vender ${this.face(c).nome}` }, 'Uma carta de tipo ANY qualquer fábrica faz: ninguém em LEO paga por ela.', '1A8a');
+    if (this.isoTipo) { const fs = [...this.fabricas.keys()], bons = fs.filter(no => this.fazIso(no)); for (const no of bons) op(this.lugares(no, this.rendeIso(no)).length, { k: 'isotopo', no, n: this.rendeIso(no), texto: `Factory Refuel em ${this.nome(no)}: ${plural(this.rendeIso(no), 'tanque', 'tanques')} de isótopo ${this.isoTipo}` }, 'Não há stack aqui nem vaga para um posto novo.', '1C1a'); if (fs.length && !bons.length) op(false, { k: 'isotopo', texto: 'Factory Refuel de isótopo' }, `O seu GW Thruster usa isótopo de tipo ${this.isoTipo}, e ele só se faz numa fábrica de tipo ${this.isoTipo}.`, '1Cb'); }
     this.dados.m1.elevadores.forEach((e, i) => { if (this.elev.has(i)) return; const ponta = no => this.fabricas.has(no) ? 'fab' : this.cuboEm(no) ? 'cubo' : null, [a, b] = e.map(ponta); if (!a && !b) return; const t = `Space Elevator: ${e.map(n => this.nome(n)).join(' ↔ ')}`, ok = a && b && (a === 'fab' || b === 'fab'); op(ok, { k: 'elevador', i, texto: t }, `Precisa de uma fábrica sua numa ponta e de um cubo seu na outra (fábrica, Freighter ou Mobile Factory). ${a === 'fab' || b === 'fab' ? `Falta o cubo em ${this.nome(a ? e[1] : e[0])}.` : 'Falta a fábrica.'}`, '1B9'); });
     return l;
   }
@@ -132,7 +134,11 @@ export const comModulo1 = Base => class extends Base {
       const fr = this.p.cargueiro, i = this.moveis.findIndex(c => e.includes(c.no)); if (i >= 0) { this.moveis.splice(i, 1); this.diz('A Mobile Factory que fazia a obra se perdeu.', { k: 'dano' }); } else if (fr && e.includes(fr.no) && this.grande !== fr.no) this.diz(`${this.perde('cargueiro', fr.cartas.find(c => this.ehFrete(c)))}.`, { k: 'dano' });
       else { const no = e.filter(n => this.fabricas.has(n)).sort((a, b) => this.colonias.has(a) - this.colonias.has(b))[0]; if (this.grande === no && fr) this.diz(`${this.perde('cargueiro', fr.cartas.find(c => this.ehFrete(c)))}.`, { k: 'dano' }); else this.abandona(no); } return;
     }
-    this.elev.add(r.i); this.diz(`Space Elevator entre ${nome}! Cartas e tanques passam de uma ponta à outra de graça, e cada fábrica ligada a ele vale o dobro do preço no fim (1B9).`, { k: 'cumpriu' });
+    yield* this.ergue(r.i);
+  }
+  /** O elevador está de pé: Claims nas pontas e cubos que viram fábrica. */
+  * ergue(i) {
+    const e = this.dados.m1.elevadores[i], nome = e.map(n => this.nome(n)).join(' e '); this.elev.add(i); this.diz(`Space Elevator entre ${nome}! Cartas e tanques passam de uma ponta à outra de graça, e cada fábrica ligada a ele vale o dobro do preço no fim (1B9).`, { k: 'cumpriu' });
     for (const no of e) if (this.M.nos[no].site) { if (!this.claims.has(no)) { this.busted.delete(no); yield* this.poeClaim(no); } this.assenta(no); }
   }
   * poeClaim(no) { yield* super.poeClaim(no); this.assenta(no); }

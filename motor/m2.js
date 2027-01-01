@@ -10,7 +10,7 @@ export const PROF = { miner: 'mineiro', prospector: 'prospector', industrialist:
 /** O que cada profissão faz, em uma linha (2C1). */
 export const OFICIO = { miner: 'Onde ele está, cada reabastecimento em site rende uma vez a mais.', prospector: 'Onde ele está, 1 Prospect ou 1 Promote por ano é ação livre.', industrialist: 'Onde ele está, 1 Industrialize, Anchor ou Nanofacture por ano é ação livre.', engineer: 'Na fábrica onde ele está, cada ET Production faz 1 carta a mais do mesmo tipo.' };
 /** Bernal e Human nascem brancos no espaço; o Robot nasce preto, numa fábrica. Os três têm o lado roxo em `r`. */
-const ladosM2 = c => c.robo ? { ...tresLados(c), regraPromo: '2A3' } : { ...c, r: c.v, v: c.f, regraPromo: '2A3' };
+export const ladosM2 = c => c.robo ? { ...tresLados(c), regraPromo: '2A3' } : { ...c, r: c.v, v: c.f, regraPromo: '2A3' };
 
 export const comModulo2 = Base => class extends Base {
   prepara() {
@@ -90,11 +90,11 @@ export const comModulo2 = Base => class extends Base {
   desmancha(k) { this.ordena(k); if (ehSlot(k) && this.p[k]) { this.p[k].ft = 0; this.p[k].iso = 0; } super.desmancha(k); }
   perde(k, c, total) { const h = this.ehHumano(c), nome = this.face(c).nome; if (h) { this.fatalidades++; this.mortes++; } const r = super.perde(k, c, total); return h ? `${nome} se perdeu${this.cen.ceo ? ', e é uma fatalidade: +3 na próxima reunião' : ''}` : r; }
   volta(k, c) {
-    if (this.ehColono(c)) { this.tira(k, c.id); if (c.gloria !== undefined) { this.guardadas.push({ zona: c.gloria, vp: 1 }); this.diz(`A glória de ${ZONAS[c.gloria]} fica com você, mas só pelo lado de 1 VP (Lb).`, { k: 'gloria' }); } if (this.ehHumano(c)) this.filaC.push(c.id); else this.mao.push(c.id); return; }
+    if (this.ehColono(c)) { this.tira(k, c.id); if (c.gloria !== undefined) { this.guardadas.push({ zona: c.gloria, vp: 1 }); this.diz(`A glória de ${ZONAS[c.gloria]} fica com você, mas só pelo lado de 1 VP (Lb).`, { k: 'gloria' }); } if (this.ehHumano(c)) this.filaDe(c.id).push(c.id); else this.mao.push(c.id); return; }
     super.volta(k, c); if (ehSlot(k) && this.ehBernal(c)) this.largaBernal(k);
   }
   faz_decom(r) { super.faz_decom(r); }
-  devolve(id) { if (this.tipoDe(id) === 'colonist') this.filaC.push(id); else super.devolve(id); }
+  devolve(id) { if (this.tipoDe(id) === 'colonist') this.filaDe(id).push(id); else super.devolve(id); }
   humanoEm(no) { return super.humanoEm(no) || this.promovido('semGlitch') || this.ancoradas().some(b => b.no === no) || this.emJogo().some(x => x.no === no && this.ehHumano(x.c)); }
   abrigo(no) { return super.abrigo(no) ?? (this.ancoradas().some(b => b.no === no) ? 'o escudo da Bernal ancorada' : null); }
   semDestino(r) { return super.semDestino(r) || (ehSlot(r.para) && !this.p[r.para] && !this.ehBernal(r.id)); }
@@ -119,12 +119,19 @@ export const comModulo2 = Base => class extends Base {
   * arruma() {
     yield* super.arruma(); for (const b of this.ancoradas()) if (!b.home && !this.dirtsides(b).length) { this.diz(`${this.face(b.c).nome} ficou sem nenhum Dirtside e se soltou (2B6f).`, { k: 'dano' }); this.solta(b); }
     while (this.emJogo().length > this.vagasColono) {
-      const l = this.emJogo().filter(x => x.c.id !== this.recente || this.emJogo().length === 1), n = this.vagasColono;
+      const l = this.dispensaveis(), n = this.vagasColono;
       const r = yield* this.escolhe(`Suas Bernals sustentam ${plural(n, 'Colonist', 'Colonists')}, e há ${this.emJogo().length}. Quem sai?`, l.flatMap(({ k, c }) => [{ k: 'dispensa', id: c.id, d: 'fila', texto: `${this.face(c).nome} volta para a fila` }, ...(this.ehHumano(c) ? [] : [{ k: 'dispensa', id: c.id, d: 'mao', texto: `${this.face(c).nome} volta para a sua mão` }])]), { k: 'perder' });
-      const x = this.emJogo().find(y => y.c.id === r.id), nome = this.face(x.c).nome; this.volta(x.k, x.c); if (r.d === 'fila' && this.mao.includes(r.id)) { this.mao.splice(this.mao.indexOf(r.id), 1); this.filaC.push(r.id); } this.limpa(x.k); this.ligaSozinho(); this.diz(`${nome} saiu de serviço: as suas Bernals não sustentam mais gente (2Ca).`, { k: 'carga' });
+      const x = this.emJogo().find(y => y.c.id === r.id), nome = this.face(x.c).nome; this.volta(x.k, x.c); if (r.d === 'fila' && this.mao.includes(r.id)) { this.mao.splice(this.mao.indexOf(r.id), 1); this.filaDe(r.id).push(r.id); } this.limpa(x.k); this.ligaSozinho(); this.diz(`${nome} saiu de serviço: as suas Bernals não sustentam mais gente (2Ca).`, { k: 'carga' });
     }
-    this.recente = null; while (this.emJogo().length < this.vagasColono && (this.filaC.length || (!this.emancipados && this.robosNaMao().length))) if (!this.exomigra()) break;
+    this.recente = null; while (this.emJogo().length < this.vagasColono && this.temFila()) if (!(yield* this.chega())) break;
   }
+  dispensaveis() { return this.emJogo().filter(x => x.c.id !== this.recente || this.emJogo().length === 1); }
+  /** Há quem chamar na fila? */
+  temFila() { return this.filaC.length > 0 || (!this.emancipados && this.robosNaMao().length > 0); }
+  /** Um Colonist chega. Devolve false se ninguém veio. */
+  * chega() { return this.exomigra(); }
+  /** A fila de onde este Colonist saiu. */
+  filaDe() { return this.filaC; }
   /** Exomigração (2A6): a carta de cima da fila. Robot vai para a mão, e sai outra, até vir um Human. */
   exomigra() {
     while (this.filaC.length || (!this.emancipados && this.robosNaMao().length)) {
@@ -204,7 +211,7 @@ export const comModulo2 = Base => class extends Base {
   operacoesM2(nao) {
     const l = super.operacoes(nao), ja = this.operou, op = (pode, o, motivo, regra) => pode && !ja ? l.push(o) : !ja && nao.push({ ...o, motivo, regra });
     for (const k of SLOTS) { const c = this.cartaB(k); if (!c || c.ancora) continue; const m = this.semAncora(k); op(!m, { k: 'ancorar', de: k, id: c.id, texto: `Anchor: ancorar ${this.face(c).nome} em ${this.nome(this.p[k].no)}` }, m?.[0], m?.[1]); }
-    for (const c of this.vendaveis()) if (c.lado === 'r' && this.ehColono(c) && !this.ehHumano(c)) { const v = this.preco(this.carta.get(c.id).esp); op(true, { k: 'vender', id: c.id, leo: true, v, texto: `Free Market: vender ${this.face(c).nome} por ${aquas(v)}` }); }
+    for (const c of this.vendaveis()) if (c.lado === 'r' && this.ehColono(c) && !this.ehHumano(c) && this.carta.get(c.id).esp !== 'any') { const v = this.preco(this.carta.get(c.id).esp); op(true, { k: 'vender', id: c.id, leo: true, v, texto: `Free Market: vender ${this.face(c).nome} por ${aquas(v)}` }); }
     if (this.promovido('kaluga')) for (const o of l) if (o.k === 'vender' && o.v) { o.v *= 2; o.texto = o.texto.replace(/ por .*$/, ` por ${aquas(o.v)}, em dobro`); }
     const pretas = this.pretasDaCasa(), vazias = this.semDomo(), gente = this.emJogo().filter(x => this.ehHumano(x.c)); if (this.ancoradas().length || gente.length) op(pretas.length && vazias.length && gente.length, { k: 'homestead', texto: 'Homestead: trocar um produto por uma colônia' }, !pretas.length ? `Falta uma carta preta ${this.home ? 'em casa ou em LEO' : 'em LEO'}: ela paga a mudança dos colonos.` : !vazias.length ? 'Falta uma fábrica sua sem colônia.' : 'Falta um Colonist Human para ir morar lá.', '2A4');
     for (const b of this.ancoradas()) if (!b.home) {
@@ -232,7 +239,7 @@ export const comModulo2 = Base => class extends Base {
     const e = yield* this.escolhe('Qual carta deste baralho você quer?', l.map(({ id, q }) => ({ k: 'escolhida', id, texto: `${this.carta.get(id).f.nome}, por ${aquas(q.custo)}` })), { k: 'guardar', sempre: true }); if (!e) return; b.splice(b.indexOf(e.id), 1); b.unshift(e.id); const q = this.pesquisa(r.tipo); yield* this.op_pesquisar({ k: 'pesquisar', tipo: r.tipo, id: e.id, ids: q.ids, custo: q.custo }); this.baralhos[r.tipo] = this.embaralha(this.baralhos[r.tipo]);
   }
   * op_produzir(r) {
-    const eng = this.oficiais('engineer', r.no).map(x => x.c), esp = this.carta.get(r.id).esp, tipo = this.M.nos[r.no].site.tipo; yield* super.op_produzir(r); if (this.ehColono(r.id)) this.recente = r.id;
+    const eng = this.oficiais('engineer', r.no).map(x => x.c), esp = this.carta.get(r.id).esp, tipo = this.M.nos[r.no].site?.tipo; yield* super.op_produzir(r); if (this.ehColono(r.id)) this.recente = r.id;
     for (const c of eng) {
       const goo = c.lado === 'r' && this.carta.get(c.id).r.hab === 'bluegoo', l = this.mao.filter(id => { const x = this.carta.get(id); return x.esp && x.esp !== '-' && (x.esp === (esp === 'any' ? tipo : esp) || (goo && x.esp === 'C')) && this.lugares(r.no, x.v.massa, x).length; }); if (!l.length) continue;
       const q = yield* this.escolhe(`${this.face(c).nome}, engenheiro, faz mais 1 carta:`, [...l.map(id => ({ k: 'produzir', id, no: r.no, texto: this.carta.get(id).v.nome })), { k: 'desiste', texto: 'Nenhuma', passa: true }], { k: 'guardar', sempre: true }); if (q.k === 'desiste') break; yield* super.op_produzir(q); if (this.ehColono(q.id)) this.recente = q.id;

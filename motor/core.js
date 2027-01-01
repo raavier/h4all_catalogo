@@ -158,10 +158,14 @@ export class Core extends Campanha {
   // ---------- o fim de cada ano: eventos (K2) e o conselho (V6c) ----------
   * viraAno() {
     const casa = this.casaDe(this.ano), antes = this.season, nova = this.seasonDe(this.ano + 1);
-    if (casa === 12) { const fim = this.conselho(); yield* this.poeDisco(fim); if (fim) return true; }
-    if (antes !== nova) { this.diz(`Começa a season ${SEASON[nova]}.`, { k: 'sol' }); if (this.anarquia && nova !== 'blue') { this.anarquia = false; this.diz(this.priv ? 'A anarquia acabou: o privilégio da sua Crew voltou a valer.' : 'A anarquia acabou. O privilégio da sua Crew continua trancado, até você ancorar um Home Bernal.', { k: 'sol' }); } if (antes === 'yellow') this.kreutz(); }
+    if (this.ehReuniao(casa)) { const fim = this.conselho(); yield* this.poeDisco(fim); if (fim) return true; }
+    if (antes !== nova) { this.diz(`Começa a season ${SEASON[nova]}.`, { k: 'sol' }); if (this.anarquia && nova !== 'blue' && !this.anarquiaPresa) { this.anarquia = false; this.diz(this.priv ? 'A anarquia acabou: o privilégio da sua Crew voltou a valer.' : 'A anarquia acabou. O privilégio da sua Crew continua trancado, até você ancorar um Home Bernal.', { k: 'sol' }); } if (antes === 'yellow') this.kreutz(); }
     if (this.dados.core.sol.evento.includes(casa)) yield* this.evento(nova); return false;
   }
+  /** O fim deste ano tira um Seniority Disk? */
+  ehReuniao(casa) { return casa === 12; }
+  /** A Anarchy de agora não acaba com a season azul? */
+  get anarquiaPresa() { return false; }
   conselho() {
     const vp = this.vpConselho, k = kpi(this.pilha, this.fatalidades);
     if (this.cen.ceo) {

@@ -3,7 +3,7 @@ import { ZONAS } from './mapa.js';
 import { plural } from './voo.js';
 import { comPolitica } from './politica.js';
 
-const aquas = n => plural(n, 'Aqua', 'Aquas'), BARALHOS = ['IF', 'HU', 'EA'], MUNDO = { Luna: 'de Luna', Mars: 'de Marte', Mercury: 'de Mercury' };
+const aquas = n => plural(n, 'Aqua', 'Aquas'), BARALHOS = ['IF', 'HU', 'EA'], MUNDO = { Venus: 'de Venus', Luna: 'de Luna', Mars: 'de Marte', Mercury: 'de Mercury' };
 /** Os três baralhos de contrato e as duas ideologias de cada um (4A3g). */
 export const PARES = { IF: ['individuality', 'freedom'], HU: ['honor', 'unity'], EA: ['equality', 'authority'] };
 export const PRAZO = 6;
@@ -28,6 +28,9 @@ export const comModulo4 = Base => class extends comPolitica(Base) {
   get atrasado() { return !!this.contrato && this.ano > this.contrato.fim; }
   get multaC() { return this.contrato ? Math.min(this.cc.multa, this.dividaC) : 0; }
   lancaveis() { const l = super.lancaveis(); return this.contrato && !this.ondeC && !this.contrato.falhou ? [...l, this.contrato.id] : l; }
+  nomeDe(id, peso) { const c = this.contrato; return super.nomeDe(id, peso) + (this.ehContrato(id) && !c.lancado && c.pago >= this.cc.adianta ? ' (você já devolveu o adiantamento: lançar encerra o contrato)' : ''); }
+  /** Lançado, o contrato deve só o adiantamento simples: se ele já foi pago, a dívida acaba na hora (4B5e). */
+  * arruma() { if (this.contrato?.pago && this.dividaC <= 0) this.quitou(); yield* super.arruma(); }
   saiDaMao(id) { if (!this.ehContrato(id)) return super.saiDaMao(id); this.contrato.lancado = true; }
   podeSair(k, c, decom) { if (decom && this.ehContrato(c) && this.cc?.gente) return false; return super.podeSair(k, c, decom); }
   imuneExplosao(c) { return this.ehContrato(c) || super.imuneExplosao(c); }
@@ -53,12 +56,12 @@ export const comModulo4 = Base => class extends comPolitica(Base) {
   }
   /** Um lugar que serve por inteiro. */
   serveC(p, no) { const l = this.lugarServe(p, no); return l.length > 0 && l.every(x => x.ok); }
-  get flybysC() { return new Set(this.andou.filter(x => x.fly).map(x => x.no)).size; }
+  get flybysC() { const p = this.passoC; return new Set(this.andou.filter(x => x.fly && !(this.M.nos[x.no].z <= p?.alem)).map(x => x.no)).size; }
   /** Tudo o que o passo de agora pede, com o que já está certo. */
   pedeC() {
     const c = this.contrato, p = this.passoC; if (!p || c.falhou) return []; const k = this.ondeC, no = k && this.p[k].no, l = []; if (!k) return [{ t: 'o contrato estar no mapa: lance-o com um Boost', ok: false }];
     const foi = x => this.andou.some(y => y.no === x);
-    if (p.flybys) l.push({ t: `entrar em ${p.flybys} espaços de flyby diferentes no mesmo ano`, ok: this.flybysC >= p.flybys, agora: `${this.flybysC} este ano` }); else if (p.entra != null) l.push({ t: `entrar em ${this.nome(p.entra)}`, ok: foi(p.entra) }); else if (p.trecho) { const [a, b] = p.trecho, i = this.andou.findIndex(y => y.no === a); l.push({ t: `passar por ${this.nome(a)} e, no mesmo ano, chegar a ${this.nome(b)}`, ok: i >= 0 && this.andou.slice(i).some(y => y.no === b) }); } else if (p.decola) l.push({ t: `decolar de ${this.nome(c.site)} com o contrato`, ok: !!c.decolou }); else for (const x of this.lugarServe(p, no)) l.push({ ...x, t: x.t, agora: x.ok ? undefined : `está em ${this.nome(no)}` });
+    if (p.flybys) l.push({ t: `entrar em ${p.flybys} espaços de flyby diferentes${p.alem != null ? ` depois da zona de ${ZONAS[p.alem]}` : ''} no mesmo ano`, ok: this.flybysC >= p.flybys, agora: `${this.flybysC} este ano` }); else if (p.entra != null) l.push({ t: `entrar em ${this.nome(p.entra)}`, ok: foi(p.entra) }); else if (p.trecho) { const [a, b] = p.trecho, i = this.andou.findIndex(y => y.no === a); l.push({ t: `passar por ${this.nome(a)} e, no mesmo ano, chegar a ${this.nome(b)}`, ok: i >= 0 && this.andou.slice(i).some(y => y.no === b) }); } else if (p.decola) l.push({ t: `decolar de ${this.nome(c.site)} com o contrato`, ok: !!c.decolou }); else for (const x of this.lugarServe(p, no)) l.push({ ...x, t: x.t, agora: x.ok ? undefined : `está em ${this.nome(no)}` });
     if (p.gente) l.push({ t: 'ter a Crew ou um Colonist humano no mesmo lugar', ok: this.p[this.crewEm()]?.no === no || this.emJogo?.().some(x => x.no === no && this.ehHumano(x.c)) });
     if (p.planta) for (const [t, nome] of [['robonaut', 'um robonaut'], ['refinery', 'uma refinery']]) l.push({ t: `ter ali ${nome} funcionando`, ok: this.aqui(no).some(q => this.p[q].cartas.some(y => this.carta.get(y.id).tipo === t && this.opera(q, y.id))) }); return l;
   }
@@ -69,7 +72,7 @@ export const comModulo4 = Base => class extends comPolitica(Base) {
     const c = this.contrato, x = this.cc, k = this.ondeC, no = this.p[k].no, ult = this.ultimaC; if (this.p[k].glitch) { this.gatilho([k], 'anunciar o contrato'); if (this.contrato !== c || this.ondeC !== k || !this.prontoC) { this.diz('Sem a carta perdida, o passo do contrato não conta.', { k: 'dano' }); return; } }
     c.visto.push(no); c.etapa++; if (!ult) { if (x.regra[c.etapa].decola) { c.site = no; c.decolou = false; } this.diz(`${x.f.nome}: uma parte cumprida em ${this.nome(no)}. Falta ${this.faltaC()} (4B4d).`, { k: 'contrato', no }); return; }
     const carta = this.p[k].cartas.find(y => y.id === c.id); this.tira(k, c.id); if (carta.gloria !== undefined) { this.guardadas.push({ zona: carta.gloria, vp: 1 }); this.diz(`A glória de ${ZONAS[carta.gloria]} fica com você, pelo lado de 1 VP.`, { k: 'gloria' }); } this.cumpridos.push(c.id); this.contrato = null; this.limpa(k); this.ligaSozinho();
-    this.diz(`Contrato cumprido: ${x.f.nome}, +${x.vp} VP.${c.pago ? ` As multas pagas, ${aquas(c.pago)}, não voltam.` : ''}${x.hab ? ` Você ganhou ${this.dados.m4.hab[x.hab][0]}.` : ''} Já dá para pegar outro (4B4f).`, { k: 'cumpriu', no }); if (x.ao === 'aquas8') { this.p.leo.ft += 8; this.diz(`${x.f.nome}: +8 Aquas.`, { k: 'dinheiro' }); } else if (x.ao) this.fila4.push({ t: x.ao, no });
+    this.diz(`Contrato cumprido: ${x.f.nome}, +${x.vp} VP.${c.pago ? ` As multas pagas, ${aquas(c.pago)}, não voltam.` : ''}${x.hab ? ` Você ganhou ${this.dados.m4.hab[x.hab][0]}.` : ''} Já dá para pegar outro (4B4f).`, { k: 'cumpriu', no }); const din = +/^aquas(\d+)$/.exec(x.ao)?.[1]; if (din) { this.p.leo.ft += din; this.diz(`${x.f.nome}: +${din} Aquas.`, { k: 'dinheiro' }); } else if (x.ao) this.fila4.push({ t: x.ao, no });
   }
   /** O próximo passo, em palavras. */
   faltaC() { const p = this.passoC; return !p ? '' : p.volta ? 'voltar' : p.decola ? 'decolar deste site com o contrato' : p.espaco != null ? `chegar a ${this.nome(p.espaco)}` : p.colonia ? 'outra colônia' : 'o próximo lugar'; }
@@ -90,16 +93,20 @@ export const comModulo4 = Base => class extends comPolitica(Base) {
   }
 
   // ---------- pegar um contrato, no fim do Fundraise (4B3, 4G1) ----------
+  /** Os baralhos de contrato que existem agora. */
+  get baralhosQue() { return BARALHOS; }
+  /** O que impede pegar qualquer contrato deste baralho, seja qual for a lei. */
+  semVaga(b) { return this.contrato ? 'Você já tem um contrato. Só se pega outro depois de cumprir ou quitar este.' : this.anarquia ? 'Na Anarchy ninguém fecha contratos (4B3b).' : !this.baralhosC[b].length ? 'O baralho acabou.' : null; }
   /** Por que não se pega contrato deste baralho agora, ou null. */
   semContrato(b) {
-    if (this.contrato) return 'Você já tem um contrato. Só se pega outro depois de cumprir ou quitar este.'; if (this.anarquia) return 'Na Anarchy ninguém fecha contratos (4B3b).'; if (!this.baralhosC[b].length) return 'O baralho acabou.'; if (PARES[b].includes(this.lei)) return null;
+    const v = this.semVaga(b); if (v || PARES[b].includes(this.lei)) return v;
     const p = PARES[b].map(i => this.nomeIdeo(i)).join(' ou '); if (this.tem4('connections')) return PARES[b].some(i => this.deleg[i]) ? null : `Com Connections, basta um delegado seu em ${p}. Você não tem nenhum lá.`;
     return `A lei ativa precisa ser ${p}, e é ${this.nomeIdeo(this.lei)}. Num Fundraise, seus delegados podem mudar isso.`;
   }
   /** Por que este contrato não serve, mesmo com o baralho aberto. */
   semEste(id) { return this.carta.get(id).gente && this.mau ? 'Ele leva gente, e com a sua fama de mau pagador ninguém embarca (4B6c).' : null; }
   * depoisDoFundraise() {
-    yield* super.depoisDoFundraise(); let l = BARALHOS.filter(b => !this.semContrato(b)), trocou = false; if (!l.length) return;
+    yield* super.depoisDoFundraise(); let l = this.baralhosQue.filter(b => !this.semContrato(b)), trocou = false; if (!l.length) return;
     for (;;) {
       const o = l.flatMap(b => { const id = this.baralhosC[b][0], c = this.carta.get(id), m = this.semEste(id); return [...(m ? [] : [{ k: 'aceita', b, id, texto: `Aceitar ${c.f.nome}: +${aquas(c.adianta)} já` }]), ...(trocou || this.baralhosC[b].length < 2 ? [] : [{ k: 'troca', b, id, texto: `Descartar ${c.f.nome} e ver o próximo` }])]; });
       const r = yield* this.escolhe('Pegar um contrato?', [...o, { k: 'nao', texto: 'Nenhum agora', passa: true }], { k: 'contrato', sempre: true, baralhos: l }); if (r.k === 'nao') return;
@@ -118,7 +125,8 @@ export const comModulo4 = Base => class extends comPolitica(Base) {
   paga(m) { this.p.leo.ft -= m; this.contrato.pago += m; this.diz(`Multa de ${this.cc.f.nome}: ${aquas(m)}. Faltam ${aquas(this.dividaC)} para quitar.`, { k: 'dinheiro' }); this.quitou(); }
   quitou() { if (this.dividaC > 0) return; const c = this.contrato, k = this.ondeC, nome = this.cc.f.nome; if (k) { this.tira(k, c.id); this.limpa(k); this.ligaSozinho(); } this.baralhosC[c.b].push(c.id); this.contrato = null; this.diz(`${nome}: dívida quitada. O contrato acabou sem ser cumprido, mas já dá para pegar outro (4B5e).`, { k: 'contrato' }); this.pegaFalta(); }
   /** A ficha de mau pagador: −3 VP, e no CEO ela pesa como uma fatalidade (4G2a). */
-  pegaFalta() { if (this.mau) return; this.mau = true; if (this.cen.ceo) this.fatalidades++; this.diz(`Você ganhou a fama de mau pagador: −3 VP, e nenhum contrato com gente${this.cen.ceo ? '. O conselho também soma 3 à próxima cobrança' : ''} (4B6).`, { k: 'dano' }); }
+  get pesoMau() { return 3; }
+  pegaFalta() { if (this.mau) return; this.mau = true; if (this.cen.ceo) this.fatalidades++; this.diz(`Você ganhou a fama de mau pagador: −${this.pesoMau} VP, e nenhum contrato com gente${this.cen.ceo ? '. O conselho também soma 3 à próxima cobrança' : ''} (4B6).`, { k: 'dano' }); }
   faz_quitar(r) { this.usos.add('quitar'); this.paga(r.n); }
 
   // ---------- habilidades dos contratos cumpridos ----------
@@ -139,7 +147,7 @@ export const comModulo4 = Base => class extends comPolitica(Base) {
   get regras() { const e = this.tem4('elevadores') && new Set(this.dados.m1.elevadores.flat()); return { ...super.regras, semPerigo: no => !!this.livreDe(no), ferrovia: !!this.tem4('ferrovia'), plasma: !!this.tem4('plasma'), semLanderEm: no => !!e && e.has(no) && this.fabricas.has(no) }; }
   outrasSaidas() { const l = super.outrasSaidas(), k = this.ondeC; return k && k === this.nave && this.cc.tophat && !this.contrato.falhou && !this.usos.has('tophat') ? [...l, { k: 'tophat', texto: 'Passar de graça: quem paga é o passageiro', v: 2 }] : l; }
   usaSaida(oque) { this.usos.add('tophat'); this.diz(`O passageiro de ${this.cc.f.nome} pagou pela segurança: sem dado e sem FINAO. É 1 vez por ano (4B2e).`, { k: 'perigo' }); return true; }
-  inspira() { super.inspira(); for (const b of BARALHOS) { const q = this.baralhosC[b]; if (q.length > 1) q.push(q.shift()); } }
+  inspira() { super.inspira(); for (const b of this.baralhosQue) { const q = this.baralhosC[b]; if (q.length > 1) q.push(q.shift()); } }
 
   // ---------- ações livres ----------
   /** Os pares de lugares que o Transport liga: estradas de buggy e Bernal com Dirtside. */
@@ -170,9 +178,9 @@ export const comModulo4 = Base => class extends comPolitica(Base) {
   placar() {
     const p = super.placar(), poe = (k, nome, n, vp, como) => { p.l.push({ k, nome, n, vp, como }); p.total += vp; }, v = this.cumpridos.map(id => this.carta.get(id)); if (v.length) poe('contratos', 'Contratos cumpridos', v.length, v.reduce((a, c) => a + c.vp, 0), v.map(c => `${c.f.nome}: ${c.vp}`));
     const g = this.contrato && this.ondeC && this.p[this.ondeC].cartas.find(c => c.id === this.contrato.id).gloria; if (g != null) { const x = p.l.find(y => y.k === 'glorias'); x.n++; x.vp++; x.como.push(`${ZONAS[g]}: 1, e ${this.dados.rfg.glorias[g]} se ${this.cc.f.nome} voltar para casa`); p.total++; }
-    if (this.contrato) poe('divida', 'Contrato em aberto', 0, -this.dividaC, [`${this.cc.f.nome}: −1 por Aqua que falta devolver${this.contrato.lancado ? '' : ', em dobro porque nunca foi lançado'}. Some quando você o cumprir`]); if (this.mau) poe('mau', 'Fama de mau pagador', 0, -3, []); return p;
+    if (this.contrato) poe('divida', 'Contrato em aberto', 0, -this.dividaC, [`${this.cc.f.nome}: −1 por Aqua que falta devolver${this.contrato.lancado ? '' : ', em dobro porque nunca foi lançado'}. Some quando você o cumprir`]); if (this.mau) poe('mau', 'Fama de mau pagador', 0, -this.pesoMau, []); return p;
   }
   /** A dívida e a fama se acertam no fim do jogo (4E2). Nas reuniões, o calote já pesa como fatalidade (4G2a). */
   get vpConselho() { const p = this.placar(); return p.total - p.l.filter(x => x.k === 'divida' || x.k === 'mau').reduce((a, x) => a + x.vp, 0); }
-  acaba() { if (this.contrato) { this.diz(`O jogo acabou com ${this.cc.f.nome} sem cumprir: −${this.dividaC} VP.`, { k: 'dano' }); if (!this.mau) { this.mau = true; this.diz('E fica a fama de mau pagador: −3 VP (4E2c).', { k: 'dano' }); } } super.acaba(); }
+  acaba() { if (this.contrato) { this.diz(`O jogo acabou com ${this.cc.f.nome} sem cumprir: −${this.dividaC} VP.`, { k: 'dano' }); if (!this.mau) { this.mau = true; this.diz(`E fica a fama de mau pagador: −${this.pesoMau} VP (4E2c).`, { k: 'dano' }); } } super.acaba(); }
 };

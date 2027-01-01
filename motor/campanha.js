@@ -56,6 +56,8 @@ export class Campanha extends Nucleo {
   devolve(id) { this.baralhos[this.carta.get(id).tipo].push(id); }
   /** Quantas vezes se colhe numa operação de reabastecer. */
   colhe() { return 1; }
+  /** Quanto rende um reabastecimento: o que o lugar dá, vezes o que dobra ou repete. */
+  rende(n, vezes) { return n * vezes; }
   temTerra(f) { return !!this.M.nos[f.no].site && (this.fabricas.has(f.no) || this.platsDe(this.tanque).length > 0); }
   /** Chamado antes de cada escolha do ano. */
   antes() {}
@@ -100,6 +102,8 @@ export class Campanha extends Nucleo {
   nome(no) { return this.M.nome(no); }
   get aquas() { return this.p.leo.ft; }
   get finao() { return this.temPriv('opensource') ? 3 : 4; }
+  /** O preço de `n` FINAOs, em palavras. */
+  finaoTxt(n = 1) { return `${this.finao * n} Aquas`; }
   get powersat() { return this.temPriv('powersat') || this.powersatSempre || [...this.fabricas.keys()].some(n => this.M.nos[n].site.push); }
   get ctx() { return { powersat: this.powersat }; }
   get regras() { return { fabricas: this.fabricas, colonias: this.colonias, powersat: this.powersat, zonaMax: this.cen.zonaMax, tanques: no => this.aqui(no).reduce((a, k) => a + this.p[k].ft, 0) }; }
@@ -204,11 +208,17 @@ export class Campanha extends Nucleo {
   feito(k, t) { if (this.config.cenario !== 'marte' || this.feitos[k]) return; this.feitos[k] = true; this.diz(`Primeiro a ${t}: +1 VP (iiD1).`, { k: 'cumpriu' }); }
   /** FINAO ou dado (H7). Devolve se a nave sobreviveu. */
   * perigo(oque) {
-    const r = yield* this.escolhe(`Perigo: ${oque}`, [{ k: 'rolar', texto: 'Rolar 1 dado', v: 0 }, ...(this.aquas >= this.finao ? [{ k: 'finao', texto: `Pagar FINAO: ${aquas(this.finao)}`, v: 1 }] : []), ...this.outrasSaidas()], { k: 'perigo', sempre: true, oque });
-    if (r.v === 2) return this.usaSaida(oque); if (r.v) { this.p.leo.ft -= this.finao; this.diz(`FINAO: pagou ${aquas(this.finao)} e passou sem dado (H7e).`, { k: 'perigo' }); return true; }
-    const d = this.d6('um dado de perigo'); if (d !== 1) { this.diz(`Perigo, ${oque}: saiu ${d}. Passou: só o 1 destrói a nave.`, { k: 'perigo', dado: d }); return true; }
-    this.diz(`Perigo, ${oque}: saiu 1. ${this.nave === 'foguete' ? 'O foguete se perde: as cartas voltam para a sua mão, e os tanques somem' : `Você perde ${this.naveNome}`} (H7).`, { k: 'dano', dado: d }); this.perdeNave(); this.mov = null; return false;
+    const r = yield* this.escolhe(`Perigo: ${oque}`, [{ k: 'rolar', texto: 'Rolar 1 dado', v: 0 }, ...this.formasFinao(), ...this.outrasSaidas()], { k: 'perigo', sempre: true, oque });
+    if (r.v === 2) return this.usaSaida(oque); if (r.v) { this.diz(`FINAO: pagou ${this.pagaFinao(r)} e passou sem dado (H7e).`, { k: 'perigo' }); return true; }
+    const d = this.d6('um dado de perigo'); this.rolouPerigo = true; if (d !== 1) { this.diz(`Perigo, ${oque}: saiu ${d}. Passou: só o 1 destrói a nave.`, { k: 'perigo', dado: d }); return true; }
+    if (yield* this.salva(oque)) return true; this.diz(`Perigo, ${oque}: saiu 1. ${this.nave === 'foguete' ? 'O foguete se perde: as cartas voltam para a sua mão, e os tanques somem' : `Você perde ${this.naveNome}`} (H7).`, { k: 'dano', dado: d }); this.perdeNave(); this.mov = null; return false;
   }
+  /** Os jeitos de pagar o FINAO agora. */
+  formasFinao() { return this.aquas >= this.finao ? [{ k: 'finao', texto: `Pagar FINAO: ${aquas(this.finao)}`, v: 1 }] : []; }
+  /** Paga o FINAO e diz o que foi pago. */
+  pagaFinao() { const n = this.finao; this.p.leo.ft -= n; return aquas(n); }
+  /** Uma segunda chance depois do 1 no dado. */
+  * salva() { return false; }
   /** Outros jeitos de passar por um perigo sem dado. */
   outrasSaidas() { return []; }
   /** A nave acabou de ir de um espaço a outro. */
@@ -298,16 +308,18 @@ export class Campanha extends Nucleo {
     const lanca = this.lancaveis(), leves = lanca.filter(id => this.carta.get(id).f.massa <= this.aquas); op(leves.length, { k: 'boost', texto: 'Boost: lançar cartas da mão para LEO' }, lanca.length ? `O lançamento custa 1 Aqua por ponto de massa. A carta mais leve da mão pesa ${Math.min(...lanca.map(id => this.carta.get(id).f.massa))}, e você tem ${aquas(this.aquas)}.` : this.mao.length ? 'As cartas da sua mão não têm lado branco: só nascem no espaço, por ET Production.' : 'Você não tem cartas na mão.', 'I4');
     const sites = [...new Set(Object.values(this.p).filter(s => s && M.nos[s.no].site).map(s => s.no))];
     for (const no of sites) this.opsDoSite(no, op); this.raios(op, sites); if (!sites.length) { const t = 'Nenhum stack seu está num site. Os sites são os hexágonos pretos do mapa.'; op(false, { k: 'isru', texto: 'ISRU Refuel' }, t, 'I5a'); if (!l.some(o => o.k === 'prospectar')) op(false, { k: 'prospectar', texto: 'Prospect' }, t, 'I6'); op(false, { k: 'industrializar', texto: 'Industrialize' }, t, 'I7'); }
-    for (const no of this.fabricas.keys()) { const s = M.nos[no].site, q7 = 7 * this.colhe(no); op(this.lugares(no, q7).length, { k: 'refino', no, n: q7, texto: `Factory Refuel em ${s.nome}: ${tanques(q7)}` }, 'Não há stack aqui nem vaga para um posto novo.', 'I5b'); for (const id of this.mao) { const c = this.carta.get(id); if (this.produzAqui(c, s)) op(this.lugares(no, c.v.massa, c).length, { k: 'produzir', id, no, texto: `ET Production: ${c.v.nome} em ${s.nome}` }, 'Não há stack aqui nem vaga para um posto novo.', 'I8'); } if (!this.mao.some(id => this.produzAqui(this.carta.get(id), s))) op(false, { k: 'produzir', no, texto: `ET Production em ${s.nome}` }, `Esta fábrica só produz cartas de tipo ${s.tipo}, e você não tem nenhuma na mão.`, 'I8a'); this.entregas(no, op); }
-    const f = this.p.foguete, n = f && M.nos[f.no].perigo === 'aerobrake' && this.ligado(); if (n && f.cartas.some(c => this.face(c).pac)) { const q = Math.floor(5 - n.consumo); op(!n.motivo && q > 0, { k: 'ar', n: q, texto: `Air-Eater: sugar ${tanques(q)} da atmosfera` }, n.motivo || 'O motor ligado gasta demais: o ganho é 5 menos o consumo dele.', 'I5c'); }
+    for (const no of this.fabricas.keys()) { const s = M.nos[no].site, q7 = this.rende(7, this.colhe(no), no); op(this.lugares(no, q7).length, { k: 'refino', no, n: q7, texto: `Factory Refuel em ${s.nome}: ${tanques(q7)}` }, 'Não há stack aqui nem vaga para um posto novo.', 'I5b'); for (const id of this.mao) { const c = this.carta.get(id); if (this.produzAqui(c, s)) op(this.lugares(no, c.v.massa, c).length, { k: 'produzir', id, no, texto: `ET Production: ${c.v.nome} em ${s.nome}` }, 'Não há stack aqui nem vaga para um posto novo.', 'I8'); } if (!this.mao.some(id => this.produzAqui(this.carta.get(id), s))) op(false, { k: 'produzir', no, texto: `ET Production em ${s.nome}` }, `Esta fábrica só produz cartas de tipo ${s.tipo}, e você não tem nenhuma na mão.`, 'I8a'); this.entregas(no, op); }
+    const f = this.p.foguete, n = f && M.nos[f.no].perigo === 'aerobrake' && this.ligado(); if (n && this.sugaAr(f)) { const q = Math.floor(5 - n.consumo); op(!n.motivo && q > 0, { k: 'ar', n: q, texto: `Air-Eater: sugar ${tanques(q)} da atmosfera` }, n.motivo || 'O motor ligado gasta demais: o ganho é 5 menos o consumo dele.', 'I5c'); }
     if (ja) { const v = new Map(nao.filter(o => o.motivo === JA).map(o => [o.k, o])); for (let i = nao.length - 1; i >= 0; i--) if (nao[i].motivo === JA && v.get(nao[i].k) !== nao[i]) nao.splice(i, 1); }
     const gratis = this.industrias().filter(x => this.temAqui(x.no, 'jellybots')); if (ja) l.push(...gratis.map(x => ({ ...x, livre: true, texto: x.texto + ' (ação livre)' })));
     return l;
   }
+  /** O foguete sabe sugar a atmosfera? */
+  sugaAr(f) { return f.cartas.some(c => this.face(c).pac); }
   platsEm(no) { return this.aqui(no).flatMap(k => this.platsDe(k).map(c => ({ c, k, isru: this.isru(c, no), tipos: this.face(c).plat.k }))).sort((a, b) => a.isru - b.isru); }
   opsDoSite(no, op) {
     const s = this.M.nos[no].site, ag = this.agua(no), ps = this.platsEm(no), m = ps[0], onde = ` em ${s.nome}`;
-    const q = m ? (1 + ag - m.isru) * (this.temAqui(no, 'scavenging') ? 2 : 1) * (this.temPriv('dharma') && this.gloriaNaCrew !== undefined && this.aqui(no).includes(this.crewEm()) ? 2 : 1) * this.colhe(no) : 0;
+    const q = m ? this.rende(1 + ag - m.isru, (this.temAqui(no, 'scavenging') ? 2 : 1) * (this.temPriv('dharma') && this.gloriaNaCrew !== undefined && this.aqui(no).includes(this.crewEm()) ? 2 : 1) * this.colhe(no), no) : 0;
     op(q > 0, { k: 'isru', no, n: q, texto: `ISRU Refuel${onde}${q > 0 ? `: ${tanques(q)}` : ''}` }, m ? `O ISRU de ${this.face(m.c).nome} é ${m.isru}, e o site tem ${plural(ag, 'gota', 'gotas')}. O ISRU precisa ser menor ou igual às gotas.` : this.semPlat(no), 'I5a');
     const livre = !this.claims.has(no) && !this.busted.has(no), serve = ps.filter(p => p.isru - this.descProsp(no) <= ag && !(p.tipos.includes('raio'))), raio = ps.filter(p => p.tipos.includes('raio'));
     if (serve.length && livre) { const p = serve.find(x => x.tipos.includes('buggy')) ?? serve[0]; op(true, { k: 'prospectar', no, id: p.c.id, texto: `Prospect${onde} com ${this.face(p.c).nome}` }); }
@@ -336,8 +348,8 @@ export class Campanha extends Nucleo {
     const vai = [], igual = (a, b) => a.id === b.id && a.peso === b.peso; for (;;) {
       const custo = vai.reduce((a, x) => a + this.massaDe(x.id, x.peso), 0), resto = this.aquas - custo, l = this.lancaveis().flatMap(id => this.formas(id).map(peso => ({ id, peso, m: this.massaDe(id, peso), v: vai.some(x => igual(x, { id, peso })), outro: vai.find(x => x.id === id && x.peso !== peso) }))).map(x => ({ ...x, cabe: x.m <= resto + (x.outro ? this.massaDe(x.id, x.outro.peso) : 0) }));
       const nao = l.filter(x => !x.v && !x.cabe).map(x => ({ k: 'boost', id: x.id, texto: this.nomeDe(x.id, x.peso), motivo: `Pesa ${x.m}, e sobram ${aquas(resto)}.`, regra: 'I4' }));
-      const r = yield* this.escolhe('Boost: quais cartas vão para LEO?', [...l.filter(x => x.v || x.cabe).map(x => ({ k: 'boost', id: x.id, peso: x.peso, sim: x.v, texto: `${x.v ? 'Tirar' : 'Pôr'} ${this.nomeDe(x.id, x.peso)}` })), ...(vai.length ? this.rampas(custo) : []), { k: 'desiste', texto: 'Cancelar', passa: true }], { sempre: true, k: 'boost', vai: vai.map(x => x.id), custo, nao });
-      if (r.k === 'desiste') return; if (r.k === 'pronto') { const pg = r.custo ?? custo; this.operou = true; this.p.leo.ft -= pg; for (const x of vai) { this.saiDaMao(x.id); this.chegaLancada({ id: x.id, lado: 'f', ...(x.peso ? { peso: x.peso } : {}) }, r.d); } this.diz(`Boost: ${vai.map(x => this.nomeDe(x.id, x.peso)).join(', ')} em ${r.d === 'leo' ? this.pil('leo') : 'LEO'} por ${aquas(pg)}.`, { k: 'dinheiro' }); if (this.temPriv('launchfees') && !this.boostLivre) { this.p.leo.ft++; this.diz('Launch Fees: +1 Aqua.', { k: 'dinheiro' }); } return; }
+      const r = yield* this.escolhe('Boost: quais cartas vão para LEO?', [...l.filter(x => x.v || x.cabe).map(x => ({ k: 'boost', id: x.id, peso: x.peso, sim: x.v, texto: `${x.v ? 'Tirar' : 'Pôr'} ${this.nomeDe(x.id, x.peso)}` })), ...(vai.length ? this.rampas(custo, vai) : []), { k: 'desiste', texto: 'Cancelar', passa: true }], { sempre: true, k: 'boost', vai: vai.map(x => x.id), custo, nao });
+      if (r.k === 'desiste') return; if (r.k === 'pronto') { const pg = r.custo ?? custo; this.operou = true; this.p.leo.ft -= pg; for (const x of vai) { this.saiDaMao(x.id); this.chegaLancada({ id: x.id, lado: 'f', ...(x.peso ? { peso: x.peso } : {}) }, r.d); } this.diz(`Boost: ${vai.map(x => this.nomeDe(x.id, x.peso)).join(', ')} em ${r.d ? this.pil(r.d) : 'LEO'} por ${aquas(pg)}.`, { k: 'dinheiro' }); if (this.temPriv('launchfees') && !this.boostLivre) { this.p.leo.ft++; this.diz('Launch Fees: +1 Aqua.', { k: 'dinheiro' }); } return; }
       const j = vai.findIndex(x => x.id === r.id); if (j >= 0) vai.splice(j, 1); if (!r.sim) vai.push({ id: r.id, peso: r.peso });
     }
   }

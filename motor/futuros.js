@@ -11,7 +11,7 @@ export const minuscula = t => /^(Io|Neptune)/.test(t) ? t : t[0].toLowerCase() +
 const comeca = pre => s => s.nome.startsWith(pre), um = (ok, agora) => [!!ok, agora];
 
 /** O que cada Future pede, na ordem dos textos dos dados: [cumprido, como está agora]. `x` é { k, c, no }, a carta roxa no espaço. */
-const PEDE = {
+export const PEDE = {
   spacefaring: (P, x) => { const b = P.bernalEm(x.no), h = b ? P.hidro(b) : 0; return [um(b), um(h >= 8, b?.home ? 'o Home Bernal não tem Dirtside' : `agora, ${h}`)]; },
   miniblackhole: (P, x) => [um(CENTAUROS.includes(P.qual(x.no)) && P.fabricas.has(x.no)), um(P.isoEm(x.no) >= 10, `agora, ${P.isoEm(x.no)}`)],
   massbeam: (P, x) => P.noLab(x, s => /^(Io|Triton)/.test(s.nome)),
@@ -28,7 +28,7 @@ const PEDE = {
   goldenapples: (P, x) => { const s = P.M.porNome.get(SOL); return [um(x.no === s && P.fabricas.has(s))]; },
   starwisp: (P, x) => [um(/Sunlens$/.test(P.qual(x.no)))],
   newvenus: (P, x) => P.noCometa(x), footfall: (P, x) => P.noCometa(x),
-  supremecult: () => [um(false)],
+  supremecult: P => [um(P.lei === 'authority' && !P.anarquia)],
   artificial: (P, x) => { const n = P.roxosEm(x.no).length; return [um(P.M.nos[x.no].site?.bio && P.bernalDe(x.no)), um(n >= 2, `agora, ${n}`)]; },
   seti: (P, x) => { const tem = l => [...P.fabricas.keys()].some(n => l.includes(P.qual(n))); return [um(tem(GREGOS)), um(tem(TROIANOS)), um(P.fabricas.has(x.no) && [...GREGOS, ...TROIANOS].includes(P.qual(x.no)))]; },
   secession: (P, x) => { const n = P.roxosEm(x.no).length; return [um(P.bernalEm(x.no)?.r), um(n >= 2, `agora, ${n}`)]; },
@@ -41,13 +41,13 @@ const PEDE = {
   uplift: (P, x) => [um(!P.emancipados), um(P.bernalEm(x.no)?.r), um(P.aquas >= 20, `agora, ${P.aquas}`)],
 };
 /** Os que valem conforme o que existe no fim do jogo. */
-const CONTA = {
+export const CONTA = {
   exoplanet: () => 12, beanstalk: P => 3 * [...P.elev].filter(i => P.dados.m1.elevadores[i].some(n => P.fabricas.has(n))).length, starwisp: (P, x) => P.qual(x.no).startsWith('EM') ? 11 : 6, etlife: P => 2 * P.colBio().length,
   pansapiens: P => 2 * (P.guardadas.length + (P.gloriaNaCrew !== undefined ? 1 : 0) + P.emJogo().filter(x => x.c.gloria !== undefined).length), dyson: P => 5 * P.fabEm(comeca('Mercury')).length, submariner: P => P.ancoradas().reduce((a, b) => a + P.hidro(b), 0),
 };
 
 /** Os lugares do mapa que um Future aceita. `lab`: vale o espaço ao lado, onde a Bernal ancora. Sem entrada, qualquer lugar. */
-const LUGAR = {
+export const LUGAR = {
   miniblackhole: s => CENTAUROS.includes(s.nome), massbeam: s => /^(Io|Triton)/.test(s.nome), fusioncandle: comeca('Neptune Aerostat'), protium: s => s.tipo === 'H', antimatter: s => s.tipo === 'S', terraform: s => s.atm && !s.nome.startsWith('Mars'), beehive: s => s.sinodico, aerostat: s => s.atm && /erostat/.test(s.nome),
   enzmann: s => SAIDAS.includes(s.nome), lithiated: s => SAIDAS.includes(s.nome), exoplanet: s => s.nome === 'Sedna', goldenapples: s => s.nome === SOL, starwisp: s => /Sunlens$/.test(s.nome), newvenus: s => s.sinodico, footfall: s => s.sinodico, artificial: s => s.bio,
   seti: s => GREGOS.includes(s.nome) || TROIANOS.includes(s.nome), etlife: s => s.bio, dyson: comeca('Mercury'), submariner: s => s.sub, tno: (s, n) => n.z === 8 && !!n.site,
@@ -110,7 +110,7 @@ export const comFuturos = Base => class extends Base {
     return out;
   }
   * op_inspirar() { this.operou = true; this.inspira(); this.diz('Inspiration por escolha sua: a carta de cima de cada baralho foi para o fundo (1D5d).', { k: 'carta' }); }
-  * executa(r) { if (!r.graca) return yield* super.executa(r); const o = this.operou; this.operou = false; yield* super.executa(r); if (this.operou && r.graca !== 'artificial') this.graca.add(r.graca); this.operou = o; }
+  * executa(r) { if (!r.graca) return yield* super.executa(r); const o = this.operou; this.operou = false; yield* super.executa(r); if (this.operou && !r.sempre && r.graca !== 'artificial') this.graca.add(r.graca); this.operou = o; }
 
   // ---------- tentar (1D1, 1A6) ----------
   * op_futuro(r) {
@@ -153,9 +153,11 @@ export const comFuturos = Base => class extends Base {
   get ultimaReuniao() { return this.cen.ceo && this.discos === 1; }
   get reuniao() { return { ...super.reuniao, ...(this.ultimaReuniao ? { futuro: true, kpi: 0 } : {}) }; }
   conselho() {
-    if (!this.ultimaReuniao) return super.conselho(); const vp = this.placar().total, ok = this.estrelas.length > 0; this.reunioes.push({ ano: this.ano, vp, kpi: 0, futuro: true, ok }); this.fatalidades = 0; this.discos--; this.pilha++;
-    if (!ok) this.demitido = { ano: this.ano, vp, kpi: 0, futuro: true }; this.diz(ok ? `Última reunião, ano ${this.ano}: o conselho quer um Future cumprido, e você tem ${plural(this.estrelas.length, 'estrela', 'estrelas')}. Aprovado. O jogo termina.` : `Última reunião, ano ${this.ano}: em vez de VP, o conselho quer um Future cumprido, e você não cumpriu nenhum. Você foi demitido (V6f).`, { k: 'conselho' }); return true;
+    if (!this.ultimaReuniao) return super.conselho(); const vp = this.placar().total, [ok, conta] = this.fechou(); this.reunioes.push({ ano: this.ano, vp, kpi: 0, futuro: true, ok }); this.fatalidades = 0; this.discos--; this.pilha++;
+    if (!ok) this.demitido = { ano: this.ano, vp, kpi: 0, futuro: true }; this.diz(`Última reunião, ano ${this.ano}: ${conta} ${ok ? 'Aprovado. O jogo termina.' : 'Você foi demitido (V6f).'}`, { k: 'conselho' }); return true;
   }
+  /** O que o conselho quer na última reunião: [cumpriu, em palavras]. */
+  fechou() { const n = this.estrelas.length; return [n > 0, n ? `o conselho quer um Future cumprido, e você tem ${plural(n, 'estrela', 'estrelas')}.` : 'em vez de VP, o conselho quer um Future cumprido, e você não cumpriu nenhum.']; }
   nivelDe() { return this.config.cenario + 'F'; }
   placar() {
     const p = super.placar(); if (!this.estrelas.length) return p; let vp = 0; const como = this.estrelas.map(e => { const v = this.valeF(e.f, e.id); vp += v; return `${this.textoF(e.f).nome}: ${v}${CONTA[e.f] ? v ? ', se tudo ficar no lugar até o fim' : ', porque algo que ele pede saiu do lugar' : ''}`; }); p.l.push({ k: 'futuros', nome: 'Futures', n: this.estrelas.length, vp, como }); p.total += vp; return p;

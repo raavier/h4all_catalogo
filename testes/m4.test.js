@@ -20,7 +20,7 @@ const nome = s => DADOS.m4.cartas.find(c => c.f.nome === s).id, site = (P, f) =>
 
 test('a assembleia começa com 1 delegado na cor da Crew e 1 no centro, com a lei no centro e os baralhos inteiros (4G3a)', () => {
   for (const c of DADOS.rfg.crews) { const P = novo([4], { crew: [c.id, 'f'] }); assert.equal(P.deleg[POL[c.cor]], 1); assert.equal(P.deleg.centrist, 1); assert.equal(P.lei, 'centrist'); } const P = novo(); assert.equal(P.baralhos.thruster.length, 12); assert.deepEqual(Object.values(P.baralhosC).map(b => b.length), [12, 12, 12]); assert.equal(novo([]).baralhos.thruster.length, 6);
-  for (const i of RODA) { assert(vizinhas(i).includes('centrist')); for (const v of vizinhas(i)) assert(vizinhas(v).includes(i), 'vizinhança vale nos dois sentidos'); } assert(!temFuturos([1, 2, 4]) && temFuturos([1, 2]));
+  for (const i of RODA) { assert(vizinhas(i).includes('centrist')); for (const v of vizinhas(i)) assert(vizinhas(v).includes(i), 'vizinhança vale nos dois sentidos'); } assert(temFuturos([1, 2, 4]) && temFuturos([1, 2]) && !temFuturos([1, 4]) && !temFuturos([2, 4]));
 });
 test('Fundraise: 1 Aqua, um delegado entra, outro anda, a votação decide, e a lei abre um baralho de contratos (O2, O3, 4B3)', () => {
   const P = novo(), a = P.aquas; faz(P, 'renda'); assert.equal(P.aquas, a + 1); assert.equal(P.pedido.opcoes.filter(o => o.k === 'poe').length, 2); faz(P, o => o.k === 'poe' && o.i === 'honor'); faz(P, 'nao'); assert.equal(P.lei, 'honor', 'Honor ficou com 2 contra 1 do centro'); assert.equal(P.pedido.k, 'contrato'); assert.deepEqual(P.pedido.baralhos, ['HU']);

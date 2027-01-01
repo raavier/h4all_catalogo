@@ -1,5 +1,6 @@
 // O que só o Módulo 2 tem na tela: Bernals, Home Bernal, Colonists, profissões e as explicações de onde se pode ancorar.
 import { el, par } from './util.js';
+import * as X from './exodo.js';
 import { plural } from '../motor/voo.js';
 import { PROF, OFICIO } from '../motor/m2.js';
 import { cupulaTxt } from '../motor/m1.js';
@@ -46,7 +47,7 @@ export function textoStack(P, k) {
 /** A gente em serviço: quem são, onde estão e o que fazem. */
 export function gente(P) {
   if (!tem(P)) return null; const l = P.emJogo(), v = P.vagasColono; if (!v && !l.length) return el('section', {}, el('h3', {}, 'Bernals e Colonists'), par('Ancore uma **Bernal** numa Home Orbit: ela vira sua casa, vale 10 VP no fim, rende 1 Aqua por ano, destrava o privilégio da Crew e traz um Colonist.'), par(P.minhasBernais().length ? 'Você já tem uma: leve-a com os suportes dela até uma Home Orbit, a estrela de 7 pontas perto da Terra.' : 'O baralho de Bernals está na aba Cartas.'));
-  return el('section', { id: 'gente' }, el('h3', {}, `Colonists: ${l.length} de ${v}`), l.map(({ c, no }) => { const x = P.carta.get(c.id), h = c.lado === 'r' && P.dados.rfg.hab[x.r.hab]; return el('p', {}, el('b', {}, P.face(c).nome), `, ${PROF[x.prof]}, em ${P.nome(no)}. ${OFICIO[x.prof]}${P.oficioUsado.has(c.id) ? ' Já fez a ação deste ano.' : ''}${h ? ` ${h[0]}: ${h[1]}` : ''}`); }), el('p', { class: 'peq' }, `Cada Bernal ancorada sustenta 1, e um Lab, 2. Há ${P.filaC.length} na fila.`));
+  return el('section', { id: 'gente' }, el('h3', {}, `Colonists: ${l.length} de ${v}`), l.map(({ c, no }) => { const x = P.carta.get(c.id), h = c.lado === 'r' && P.dados.rfg.hab[x.r.hab]; return el('p', {}, el('b', {}, P.face(c).nome), `, ${PROF[x.prof]}, em ${P.nome(no)}. ${OFICIO[x.prof]}${P.oficioUsado.has(c.id) ? ' Já fez a ação deste ano.' : ''}${h ? ` ${h[0]}: ${h[1]}` : ''}`); }), el('p', { class: 'peq' }, `Cada Bernal ancorada sustenta 1, e um Lab, 2. ${X.filas(P) ?? `Há ${P.filaC.length} na fila.`}`));
 }
 export const EFEITO = {
   ancorar: o => 'Gasta os suportes dela: voltam para a mão. Traz um Colonist.', homestead: () => 'Uma carta preta paga a mudança: nasce uma colônia numa fábrica sua, e um Colonist novo chega.', subir: () => 'Tudo o que está nesse stack sobe da fábrica para a Bernal, sem foguete.', nano: () => 'Constrói um cubo novo no espaço. As cartas usadas voltam para a mão.', procurar: () => 'Você vê o baralho inteiro e escolhe. Depois ele é embaralhado. Não se desfaz.',

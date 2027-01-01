@@ -7,7 +7,7 @@ export const plural = (n, um, varios) => `${typeof n === 'number' ? num(n) : n} 
 /** Liga um motor: a conta do net thrust, peça por peça, ou o motivo de não dar. `f` = { no, wet, seco, cor }. */
 export function liga(M, f, m, ctx) {
   if (m.frete) return ligaFrete(M, f, m, ctx);
-  const t = m.tri, mod = m.mod, solar = t.solar || mod?.solar, partes = [{ t: `Thrust da carta ${m.nome}`, v: t.t, regra: 'H3' }], z = M.nos[f.no].z, push = !!(t.push && ctx.powersat), consumo = t.c[0] / t.c[1] * (mod ? mod.c[0] / mod.c[1] : 1), nao = (motivo, regra) => ({ motivo, regra, m });
+  const t = m.tri, mod = m.mod, solar = !ctx.semSol && (t.solar || mod?.solar), partes = [{ t: `Thrust da carta ${m.nome}`, v: t.t, regra: 'H3' }], z = M.nos[f.no].z, push = !!(t.push && ctx.powersat), consumo = t.c[0] / t.c[1] * (mod ? mod.c[0] / mod.c[1] : 1), nao = (motivo, regra) => ({ motivo, regra, m });
   if (m.motivo) return nao(m.motivo, 'J3');
   if (solar && z === 8 && !push) return nao('Cartas de energia solar não funcionam na zona de Neptune (J3a).', 'J3a');
   if (m.iso && (f.cor !== 'iso' || !passos(f.wet, f.seco))) return nao(`${m.nome} só funciona com isótopo no tanque, ao menos uma parte de um tanque. O seu ${passos(f.wet, f.seco) ? `está com ${f.cor === 'terra' ? 'terra' : 'água'}` : 'está vazio'}.`, 'F4c');
@@ -27,9 +27,10 @@ export function liga(M, f, m, ctx) {
 }
 /** Freighters e Mobile Factories: 1 burn por ano, sem combustível (1B4). `m.frete` diz as habilidades; `ctx.fabricas`, onde há fábrica sua. */
 function ligaFrete(M, f, m, ctx) {
-  const partes = [{ t: `${m.nome}: todo Freighter tem 1`, v: 1, regra: '1B4c' }]; if (ctx.powersat) partes.push({ t: 'Push do Powersat', v: ctx.feixe ? 2 : 1, regra: ctx.feixe ? '1D3c' : '1B4c' });
+  const partes = [m.estelar ? { t: 'Nave estelar: o net thrust é sempre 1', v: 1, regra: '4D3d' } : { t: `${m.nome}: todo Freighter tem 1`, v: 1, regra: '1B4c' }]; if (ctx.powersat) partes.push({ t: 'Push do Powersat', v: ctx.feixe ? 2 : 1, regra: ctx.feixe ? '1D3c' : '1B4c' });
+  if (m.ab) partes.push({ t: 'Afterburn: gasta 1 isótopo', v: 1, regra: '4D3d' }); if (m.mais) partes.push({ t: 'Future Warden Starshot', v: m.mais, regra: '4Im' });
   if (m.hab === 'poodle' && ctx.fabricas.has(f.no)) partes.push({ t: 'Começa numa fábrica', v: 2, regra: 'carta' }); if (m.hab === 'colhedor' && M.nos[f.no].t === 'radhaz') partes.push({ t: 'Começa num Radiation Belt', v: 1, regra: 'carta' });
-  return { m, net: partes.reduce((a, p) => a + p.v, 0), base: 1, consumo: 0, grau: true, seco: f.wet, wet: f.wet, max: 0, partes, vela: false, ab: false, pivos: (m.pivo || 0) + (ctx.powersat && ctx.pushPivo ? 1 : 0), frete: true, ergue: m.hab === 'ergue6' ? 5 : 1 };
+  return { m, net: partes.reduce((a, p) => a + p.v, 0), base: 1, consumo: 0, grau: true, seco: f.wet, wet: f.wet, max: 0, partes, vela: false, ab: false, pivos: (m.pivo || 0) + (ctx.powersat && ctx.pushPivo ? 1 : 0), frete: true, tw: !!m.estelar, ergue: m.estelar ? 0 : m.hab === 'ergue6' ? 5 : 1 };
 }
 /** O começo de um movimento com a nave ligada `n`. `f` conta os passos gastos, com fração; `max` é o que havia. */
 export const sai = (no, n, x = {}) => ({ no, entrou: null, burns: Math.max(0, n.net), bonus: 0, pivos: n.pivos || 0, f: 0, max: n.max, oberth: false, ...x });
@@ -41,11 +42,12 @@ export const BURN = x => plural(x, 'burn', 'burns');
 export function avalia(M, n, e, v, R) {
   const o = M.nos[e.no], d = M.nos[v.para], vira = M.vira(e.no, e.entrou, v.rota), usaPivo = vira && e.pivos > 0, pivo = vira && !usaPivo ? 2 : 0, net = e.semMotor ? -99 : n.net; let entra = d.t === 'burn' || d.rotulo === 'saida' ? 1 : 0, metodo = null, agua = 0, livre = !!d.perigo && !!R.semPerigo?.(v.para), perigos = d.perigo && !livre ? 1 : 0;
   const c = { pivo, entra, total: pivo + entra, lander: d.pouso || 0 }, nao = (motivo, regra, cod) => ({ pode: false, custo: c, motivo, regra, cod });
+  if (d.perigo === 'aerobrake' && R.semAero) return nao(R.semAero, 'carta', 'aero');
   if (v.contra) return nao('Esta linha é um caminho de aerobrake: só se anda no sentido da seta.', 'B7e', 'seta');
   if (v.rota === e.entrou && o.rotulo !== 'saida') return nao('Você acabou de vir por esta linha. No mesmo turno não se volta por onde veio.', 'H4e', 'volta');
   if (d.z > (R.zonaMax ?? 8)) return nao(R.zonaTxt ?? 'Fica fora da área deste cenário.', R.zonaTxt ? 'carta' : 'iiD', 'area');
-  if (o.cor !== d.cor && R.season && !n.tw) { const s = R.season(e.turno ?? 1), c = [o.cor, d.cor].find(x => x && x !== s); if (c) return nao(`O aro ${CORES[c]} é de um cometa: só se entra ou sai dali na season ${CORES[c]}, e ${(e.turno ?? 1) > 1 ? 'naquele ano será' : 'agora é'} a ${CORES[s]}.`, 'B7h', 'sinodico'); }
-  const safe = no => R.colonias.has(no) || R.powersat, forte = s => net > s.tam || (n.ergue >= s.tam && !e.semMotor), desce = no => R.semLander || !!R.semLanderEm?.(no), trilho = !!d.pouso && (desce(e.no) || M.viz[v.para].some(x => desce(x.para))) && ((o.site && R.fabricas.has(e.no)) || M.viz[v.para].some(x => M.nos[x.para].site && R.fabricas.has(x.para)));
+  if (o.cor !== d.cor && R.season && !n.tw) { const s = R.season(e.turno ?? 1), c = [o.cor, d.cor].find(x => x && x !== s); if (c) return nao(`O aro da cor ${CORES[c]} é de um cometa: só se entra ou sai dali na season ${CORES[c]}, e ${(e.turno ?? 1) > 1 ? 'naquele ano será' : 'agora é'} a ${CORES[s]}.`, 'B7h', 'sinodico'); }
+  const safe = no => R.colonias.has(no) || R.powersat, forte = s => net > s.tam || (R.igual && net === s.tam) || (n.ergue >= s.tam && !e.semMotor), desce = no => R.semLander || !!R.semLanderEm?.(no), trilho = !!d.pouso && (desce(e.no) || M.viz[v.para].some(x => desce(x.para))) && ((o.site && R.fabricas.has(e.no)) || M.viz[v.para].some(x => M.nos[x.para].site && R.fabricas.has(x.para)));
   if (o.site && e.entrou == null && !forte(o.site)) {
     if (!R.fabricas.has(e.no)) return nao(`Decolar daqui exige net thrust maior que o tamanho do site, ${o.site.tam}. O seu é ${n.net}.`, 'H6a', 'decolar');
     if (d.pouso && !trilho) {
@@ -67,7 +69,7 @@ export function avalia(M, n, e, v, R) {
   const comb = (doThrust - (entra && d.pouso === .5 ? .5 : 0)) * n.consumo;
   if (comb > 0 && !n.grau) return nao('O tanque está com terra, e este motor só queima água.', 'F4c', 'combustivel');
   if (comb > 0 && teto(e.f + comb) > e.max) return nao(`${BURN(doThrust)} ${doThrust === 1 ? 'gasta' : 'gastam'} ${plural(comb, 'passo', 'passos')} de combustível, e restam ${num(Math.max(0, e.max - e.f))}.`, 'H5d', 'combustivel');
-  const azul = d.azul && R.season && R.season(e.turno ?? 1) !== 'blue', cinto = d.t === 'radhaz', fly = e.semMotor ? 0 : d.flyby === 'thrust' ? (e.oberth ? 0 : n.base + (n.ab ? n.mais || 1 : 0)) : azul ? 0 : d.flyby || (cinto && R.cinto && ((n.magsail && !e.cintos?.includes(v.para)) || (R.plasma && !e.cintos?.length)) ? 1 : 0);
+  const azul = d.azul && R.season && R.season(e.turno ?? 1) !== 'blue', cinto = d.t === 'radhaz', fly = e.semMotor ? 0 : d.flyby === 'thrust' ? (e.oberth ? 0 : n.base + (n.ab ? n.mais || 1 : 0)) : azul ? 0 : d.flyby || (cinto && R.cinto && ((n.magsail && !e.cintos?.includes(v.para)) || ((e.cintos?.length ?? 0) < R.plasma && !e.cintos?.includes(v.para))) ? 1 : 0);
   if (d.perigo === 'aerobrake' && R.paraquedas && !livre) perigos--;
   const r = { pode: true, livre, custo: c, doBonus, doThrust, comb, metodo, agua, perigos, fly, azul, usaPivo, paraquedas: !!R.paraquedas, rad: cinto && R.cinto && !R.semCinto?.(v.para) ? R.cinto(net, e.turno ?? 1) : 0 };
   if (d.pouso && !e.testando) { const s = { ...anda(M, n, e, v, r), testando: true }; const pq = saidaDoLander(M, n, s, R, 0); if (pq !== true) return nao(`Num lander burn não se para, e daí não há como seguir: ${pq}`, 'H5e', 'lander'); }

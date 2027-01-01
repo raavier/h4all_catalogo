@@ -1,0 +1,37 @@
+// Um império pronto para o Exodus completo: casa, Lab, TW Thruster, Colonists melhorados e isobank. Serve ao Node e ao navegador.
+import { imperio3 } from './imperio2.js';
+import { sobraDe } from './imperio-f.js';
+import { AUM } from '../motor/exodo.js';
+import { orbitas } from './imperio2.js';
+const abre = P => { P.it = P.jogo(); P.ano = 0; P.avanca(); return P; };
+/** `x.estagio`: 0 sem isótopo ainda, 1 com isobank numa fábrica, 2 com isobank na Bernal e tudo pronto para a nave estelar. */
+export function imperioX(P, r, { estagio = r % 3, seed = r } = {}) {
+  imperio3(P, seed * 20 + 4); const b = P.ancoradas().find(x => !x.home), no = b.no, D = P.dados.m4x, fab = P.dirtsides(b)[0]; b.c.lado = 'r'; P.marca(); P.colonias.add(fab);
+  const tira = id => { for (const q of [P.filaC, P.filaS, P.mao, ...Object.values(P.baralhos), ...Object.values(P.baralhosC)]) { const i = q.indexOf(id); if (i >= 0) { q.splice(i, 1); return id; } } const k = P.ondeEsta(id); if (k) { P.tira(k, id); P.limpa(k); } return id; }, cumpre = id => { const base = id.replace(/v$/, ''); for (const q of Object.values(P.baralhosC)) for (const y of [id, base]) { const i = q.indexOf(y); if (i >= 0) q.splice(i, 1); } P.cumpridos.push(id); };
+  const gw = P.baralhos.gw.find(id => { const t = P.carta.get(id).r.pede; return !t?.ger || true; }), sup = sobraDe(P, P.carta.get(gw).r.pede); tira(gw); P.p[b.k].cartas.unshift({ id: gw, lado: estagio ? 'r' : 'v' }, ...sup); P.isoTipo = P.carta.get(gw).esp;
+  const sete = ['CC53907', 'CC53906', 'CC53900', 'CC53904']; for (const id of sete.slice(0, 2 + r % 3)) cumpre(id + (estagio ? 'v' : '')); P.beoIni = true;
+  if (estagio) { P.viraOuro(); P.monetizado = true; P.banco = estagio === 2 ? { bernal: b.c.id } : { fab }; P.cofre = estagio === 2 ? 6 + r % 14 : 2; P.esp = r % 3; P.p.leo.iso = r % 4; P.dirtBanco = [fab]; }
+  if (estagio === 2) { const ex = D.pares.flat().find(id => P.baralhosC.EX.includes(id)); cumpre(ex); if (!P.colonosEm(no).length) { const id = tira([...P.filaC, ...P.filaS].find(y => !P.carta.get(y).robo)); P.p[b.k].cartas.unshift({ id, lado: 'f' }); } const g = P.colonosEm(no)[0].c.id; AUM.filter(a => P.temIcone(a)).forEach((a, i) => { if ((r + i) % 3) P.chips[a] = { id: g, lado: 1 + (a === 'heart' ? 1 : (r + i) % 2) }; }); P.chips.jar ??= P.temIcone('jar') ? { id: g, lado: 2 } : null; }
+  const th = tira(P.baralhos.thruster[0]); if (P.p.foguete) { P.p.foguete = null; } P.cria('foguete', P.M.leo).cartas.push({ id: th, lado: 'f' }, ...sobraDe(P, P.carta.get(th).f.pede).slice(0, 4)); P.zera('foguete'); P.p.foguete.wet += 6 * 36;
+  P.domosVistos = new Set(P.colonias); P._mot = null; P.p.leo.ft += 20; P.limite = 0; P.marca(); P.ligaSozinho(); return abre(P);
+}
+/** Dá um contrato dourado ou Exodus, já lançado, e leva o stack a um lugar que serve. */
+export function semeiaX(P, s) {
+  const l = P.ouro ? [...P.dados.m4x.ouro, ...P.dados.m4x.exodus] : P.dados.m4.cartas, c = l.slice(s % l.length).concat(l).find(c => P.baralhosC[c.baralho].includes(c.id)); P.baralhosC[c.baralho].splice(P.baralhosC[c.baralho].indexOf(c.id), 1);
+  P.contrato = { id: c.id, b: c.baralho, fim: P.ano + 6, pago: 0, lancado: true, etapa: 0, visto: [], site: null, decolou: false, falhou: false }; const k = P.p.foguete ? 'foguete' : 'leo'; P.ajusta(() => P.p[k].cartas.push({ id: c.id, lado: 'f' })); if (k !== 'foguete') return; const no = P.M.nos.find(n => P.serveC(c.regra[0], n.id) && !n.pouso)?.id; if (no != null) { P.p.foguete.no = no; P.andou = [{ no, fly: false }]; } P.ligaSozinho();
+}
+/** Um império onde o Future novo `f` está pronto para ser tentado. */
+export function imperioXF(P, f) {
+  imperioX(P, 2, { estagio: 2, seed: 3 }); const M = P.M, no = n => M.porNome.get(n) ?? M.nos.find(x => x.nome === n).id, b = P.ancoradas().find(x => !x.home), site = (q, colonia) => { const n = M.nos.find(x => x.site && !P.ehLuna(x.id) && q(x.site, x)).id; P.claims.add(n); P.fabricas.set(n, 0); if (colonia) P.colonias.add(n); return n; };
+  for (const x of P.emJogo()) { P.tira(x.k, x.c.id); P.filaDe(x.c.id).push(x.c.id); } for (const a of AUM) P.chips[a] = null; P.cumpridos.push(...['CC54121', 'CC54103'].map(id => { for (const q of Object.values(P.baralhosC)) { const i = q.indexOf(id + 'v'); if (i >= 0) q.splice(i, 1); } return id + 'v'; }));
+  const carta = id => { for (const q of [P.filaC, P.filaS, P.mao]) { const i = q.indexOf(id); if (i >= 0) q.splice(i, 1); } return id; }, id = carta([...P.carta.values()].find(c => c.r?.futuro === f).id), outro = q => carta(P.filaS.find(y => q(P.carta.get(y)))), vez = ['jar', 'engine', 'goo', 'warden'];
+  let onde = b.no; const k = () => onde === b.no ? 'bernal2' : 'posto2', poe = (y, lado = 'r') => { if (k() === 'posto2') P.cria('posto2', onde); P.p[k()].cartas.unshift({ id: y, lado }); return y; }, melhora = y => { P.chips[vez.shift()] = { id: y, lado: 2 }; }, leva = (kk, l) => { for (const c of l) { P.tira(kk, c.id); P.cria('posto2', onde).cartas.push(c); } };
+  const lei = i => { for (const j in P.deleg) P.deleg[j] = 0; P.deleg[i] = 3; P.lei = i; }, gente = c => c.espacial && !c.robo;
+  if (f === 'exonet') { const zs = new Set(); for (const n of M.nos) if (n.site && !zs.has(n.z) && !P.ehLuna(n.id) && zs.size < 4) { zs.add(n.z); P.colonias.add(n.id); } melhora(poe(outro(gente))); } if (f === 'surveillance') lei('freedom'); if (f === 'supremecult') lei('authority');
+  if (f === 'unionwar') { onde = site(s => s.tam >= 7, true); melhora(id); melhora(poe(outro(c => c.robo))); } if (f === 'tnolab') { onde = site((s, n) => n.z === 8, true); melhora(poe(outro(gente))); melhora(poe(outro(gente))); } if (f === 'nanite') onde = site(s => s.bio, true);
+  if (f === 'vonneumann' || f === 'licscan') { onde = site(s => s.sinodico && s.nome !== 'Kreutz Sungrazer', f === 'vonneumann'); if (f === 'licscan') poe(outro(gente)); else { const r = P.baralhos.refinery.find(y => !P.carta.get(y).f.pede) ?? P.baralhos.refinery[0]; P.baralhos.refinery.splice(P.baralhos.refinery.indexOf(r), 1); poe(r, 'f'); P.p.posto2.cartas.push(...sobraDe(P, { ...P.carta.get(r).f.pede, ger: P.carta.get(r).f.pede?.ger })); } }
+  if (f === 'interstellar') { onde = no('EM Sunlens'); melhora(poe(outro(gente))); } if (f === 'quantum') { onde = no('Haumea'); P.chips.battery = { id, lado: 2 }; } if (f === 'cartel') P.cofre = 17; if (f === 'twcommander') P.cofre = 8; if (f === 'vats') P.wunder = 1;
+  if (f === 'avatar') { lei('individuality'); P.fabricas.clear(); P.moveis = []; P.grande = null; const o = orbitas(P).find(x => P.perto(x).some(n => M.nos[n].site && M.nos[n].z === 8)); for (const n of P.perto(o)) if (M.nos[n].site) { P.claims.add(n); P.fabricas.set(n, 0); } P.p.bernal2.no = o; onde = o; b.no = o; }
+  if (f === 'wardenstar') { onde = no('Sol Oort Exit'); leva('bernal2', P.p.bernal2.cartas.filter(c => !P.ehBernal(c))); P.p.cargueiro = { ...P.p.cargueiro, no: onde }; P.p.cargueiro.cartas[0].lado = 'r'; P.grande = null; } if (f === 'exodusf') { onde = b.no = no('Neptune Oberth Exit'); delete b.c.ancora; Object.assign(P.p.bernal2, { no: onde, cor: 'agua' }); P.zera('bernal2'); P.p.bernal2.wet = P.secoDe(P.p.bernal2); P.banco = null; }
+  if (P.carta.get(id).tipo === 'colonist') poe(id); P.dirtBanco = P.ancoradas().filter(x => !x.home).flatMap(x => P.dirtsides(x)); const cr = P.crewEm(), c = P.p[cr].cartas.find(y => y.id === P.crew.id); P.tira(cr, c.id); P.p[k()].cartas.unshift(c); P.limpa(cr); P.beoIni = true; P.domosVistos = new Set(P.colonias); P.fila4 = []; P._mot = null; P.marca(); P.ligaSozinho(); return abre(P);
+}

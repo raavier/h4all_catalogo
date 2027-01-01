@@ -27,7 +27,7 @@ export function lado(c, l) {
   return x;
 }
 export const resumo = f => [f.carga != null && `leva ${f.carga}${f.soFabrica ? ', só carrega em fábrica' : ''}`, f.pivo && f.carga != null && `${plural(f.pivo, 'virada grátis', 'viradas grátis')}`, f.tri?.mais && `afterburn +${f.tri.mais}`].filter(Boolean);
-export const regraFrete = (P, n) => `${plural(num(n.net), 'burn', 'burns')} por ano, sem combustível. Pousa e decola sozinho só em sites de tamanho ${n.ergue} ou menor; nos maiores, usa a ajuda de uma fábrica, se não houver lander burn, ou desce por um aerobrake (1B4b).`;
+export const regraFrete = (P, n) => n.m?.estelar ? `${plural(num(n.net), 'burn', 'burns')} por ano${n.ab ? ', com o afterburn' : ''}, sem gastar o isótopo do cofre${n.ab ? ' além de 1' : ''}. Vira em até 3 Hohmanns por ano, de graça. Não recebe o push do Powersat (4D3d).` : `${plural(num(n.net), 'burn', 'burns')} por ano, sem combustível. Pousa e decola sozinho só em sites de tamanho ${n.ergue} ou menor; nos maiores, usa a ajuda de uma fábrica, se não houver lander burn, ou desce por um aerobrake (1B4b).`;
 export const AJUDA = [
   ['Módulo 1: o Freighter', ['Um segundo veículo, com stack próprio. Anda **1 burn por ano** sem gastar combustível, e desliza o resto. Ganha 1 com Powersat, e flybys valem. Nasce numa fábrica, pela operação ET Production.', 'Com este módulo **não existe Delivery**: quem traz os produtos a LEO é ele, ou o foguete.']],
   ['Módulo 1: Mobile Factories', ['Promova o Freighter numa colônia do tipo que a carta pede, e **todas as suas fábricas podem voar**. A fábrica só existe em cima de uma Claim sua: saiu, acabou; pousou em outra Claim, recomeça. Uma com colônia não sai mais.']],

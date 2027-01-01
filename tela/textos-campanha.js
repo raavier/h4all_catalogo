@@ -7,13 +7,14 @@ import * as K from './core.js';
 import * as M1 from './modulo1.js';
 import * as M2 from './modulo2.js';
 import * as M4 from './modulo4.js';
+import * as X from './exodo.js';
 const core = P => P.config.jogo === 'core';
 export const ajuda = (P, t) => (core(P) ? K.AJUDA : AJUDA).find(x => x[0] === t)[1];
 export const PLAT = { missil: 'míssil', raio: 'raygun', buggy: 'buggy' }, TIPO = { thruster: 'Thruster', robonaut: 'Robonaut', refinery: 'Refinery', reactor: 'Reator', generator: 'Gerador', radiator: 'Radiador', crew: 'Crew', gw: 'GW Thruster', freighter: 'Freighter', contrato: 'Contrato', ...M2.TIPO };
 export const LETRAS = { C: 'carbonáceo', S: 'rochoso', M: 'metálico', V: 'basáltico', D: 'gelo e poeira escura', H: 'hidrogênio e hélio' };
 
 export function oque(P, no, net = P.mov?.n.net ?? P.ligadoNave()?.net ?? 0) {
-  const M = P.M, n = M.nos[no], p = n.perigo ? ` ${n.perigo === 'aerobrake' ? 'O paraquedas' : 'A caveira'} é um perigo: role 1 dado, e com 1 o foguete se perde; ou pague ${P.finao} Aquas de FINAO (H7).` : '';
+  const M = P.M, n = M.nos[no], p = n.perigo ? ` ${n.perigo === 'aerobrake' ? 'O paraquedas' : 'A caveira'} é um perigo: role 1 dado, e com 1 o foguete se perde; ou pague ${P.finaoTxt()} de FINAO (H7).` : '';
   if (n.site) return `Um **Site**: lugar de pouso. Para pousar ou decolar, o net thrust tem de ser **maior** que o tamanho, ${n.site.tam} (H6a). Pousar encerra o movimento.`;
   if (n.rotulo === 'LEO') return '**LEO**, a órbita baixa da Terra. Aqui chegam as cartas do Boost, e aqui ficam as suas Aquas' + (P.home ? ', até você ancorar a casa: agora elas estão no Home Bernal.' : '.');
   if (n.rotulo === 'saida') return P.cen.futuros ? 'A saída para as estrelas. Entrar custa 1 burn. Dois Futures partem daqui: Enzmann Starship e Lithiated Ammonia Starship.' : 'A saída para fora do mapa. Nesta partida, ela não é usada.';
@@ -36,7 +37,7 @@ export function passoAPasso(P, n, e0, passos) {
     const v = M.saida(e.no, p.rota), a = avalia(M, n, e, v, P.regras); if (!a.pode) break; const d = M.nos[p.no], s = anda(M, n, e, v, a), x = [], b = a.fly || 0;
     if (a.metodo === 'fabrica') x.push('a fábrica dá o empurrão que falta ao motor'); if (a.metodo === 'aviao') x.push(`decola no avião da fábrica, por ${plural(a.agua, 'tanque', 'tanques')} do site`); if (a.metodo === 'aerobrake') x.push('desce planando, sem depender do net thrust');
     if (a.custo.pivo) x.push('vira no Hohmann: 2 burns'); if (a.custo.entra) x.push(d.pouso ? 'lander burn: 1 burn, que não aceita bônus' : 'espaço de burn: 1 burn'); if (a.doBonus) x.push(`${a.doBonus} pago com bônus`); if (a.comb) x.push(`${passosTxt(a.comb)} de combustível`);
-    if (b > 0) x.push(`flyby: +${b} de bônus`); else if (d.flyby) x.push('o bônus daqui já foi usado neste turno'); if (a.livre) x.push('perigo conhecido: passa sem dado'); if (a.perigos) x.push(`perigo: dado ou FINAO de ${P.finao} Aquas`); if (a.usaPivo) x.push('vira no Hohmann com o Bonus Pivot, de graça'); if (core(P) && d.t === 'radhaz') { const q = K.riscoCintoPct(P, e.semMotor ? 0 : n.net, 1); x.push(q ? `Radiation Belt: ${q}% de perder alguma carta` : 'Radiation Belt, sem risco para este foguete'); } if (d.site) x.push('pousa'); e = s;
+    if (b > 0) x.push(`flyby: +${b} de bônus`); else if (d.flyby) x.push('o bônus daqui já foi usado neste turno'); if (a.livre) x.push('perigo conhecido: passa sem dado'); if (a.perigos) x.push(`perigo: dado ou FINAO de ${P.finaoTxt()}`); if (a.usaPivo) x.push('vira no Hohmann com o Bonus Pivot, de graça'); if (core(P) && d.t === 'radhaz') { const q = K.riscoCintoPct(P, e.semMotor ? 0 : n.net, 1); x.push(q ? `Radiation Belt: ${q}% de perder alguma carta` : 'Radiation Belt, sem risco para este foguete'); } if (d.site) x.push('pousa'); e = s;
     if (!x.length) { livres++; continue; } solta(); l.push({ t: `**${M.nome(p.no)}**: ${x.join('; ')}.`, c: a.custo.total, perigo: a.perigos > 0 });
   }
   solta(); return l;
@@ -63,7 +64,7 @@ export function porqueNao(P, no) {
 const areaSites = P => P.M.nos.filter(n => n.site && n.z <= P.cen.zonaMax);
 /** O que os números de uma carta querem dizer, nesta partida. */
 export function lado(P, c, l) {
-  const f = c[l]; if (c.tipo === 'contrato') return [`**Massa ${f.massa}, Rad-Hard ${f.rad}.** Lançar custa ${plural(f.massa, 'Aqua', 'Aquas')}.`, ...M4.lado(P, c)]; const x = [`**Massa ${f.massa}.** ${c.tipo === 'crew' ? 'Ela já começa em LEO: nunca é preciso lançar.' : c.tipo === 'colonist' && !c.robo ? 'Chega por exomigração: nunca é lançado.' : l === 'f' && !f.soPreta ? `Lançar custa ${f.massa === 0 ? 'nada' : plural(f.massa, 'Aqua', 'Aquas')}.` : 'Nasce no espaço: não se lança da Terra.'}`];
+  const f = c[l]; if (c.tipo === 'contrato') return [`**Massa ${f.massa}, Rad-Hard ${f.rad}.** Lançar custa ${plural(f.massa, 'Aqua', 'Aquas')}.`, ...M4.lado(P, c), ...X.icones(P, c)]; const x = [`**Massa ${f.massa}.** ${c.tipo === 'crew' ? 'Ela já começa em LEO: nunca é preciso lançar.' : c.tipo === 'colonist' && !c.robo ? 'Chega por exomigração: nunca é lançado.' : l === 'f' && !f.soPreta ? `Lançar custa ${f.massa === 0 ? 'nada' : plural(f.massa, 'Aqua', 'Aquas')}.` : 'Nasce no espaço: não se lança da Terra.'}`];
   if (f.tri) { const t = f.tri; x.push(`**Thrust ${t.t}, consumo ${num(t.c[0] / t.c[1])}.** ${t.t} burns por ano antes dos ajustes; cada burn gasta ${t.c[0] ? passosTxt(t.c[0] / t.c[1]) : 'nada'}${t.c[0] ? ` de ${t.cor === 'iso' ? 'isótopo' : t.cor === 'terra' ? 'combustível de terra ou água' : 'água'}` : ''}.${t.solar ? ' É solar: ganha força perto do Sol e perde longe.' : ''}${t.push ? ' Tem push: +1 com Powersat.' : ''}${t.ab ? ` Afterburn: +${t.mais || 1} de thrust por ${passosTxt(t.ab)}.` : ''}`); }
   if (f.plat) { const n = areaSites(P).filter(s => f.plat.isru <= s.site.agua).length, k = f.plat.k; x.push(`**Plataforma ${k.map(y => PLAT[y]).join(' e ')}, ISRU ${f.plat.isru}.** Prospecta onde há ${plural(f.plat.isru, 'gota', 'gotas')} ou mais: ${n} dos ${areaSites(P).length} sites da área.${k.includes('raio') ? ' O raygun alcança sites vizinhos, sem pousar, se não tiverem atmosfera.' : ''}${k.includes('buggy') ? ' O buggy rola de novo se falhar.' : ''}${n / areaSites(P).length < .35 ? ' É pouco: pense duas vezes antes de contar com ela.' : ''}`); }
   if (f.pac) x.push('**Air-eater.** Num aerobrake, com o motor ligado, suga combustível do ar: 5 tanques menos o consumo.');

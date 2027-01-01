@@ -1,9 +1,7 @@
 // O que os Módulos 1 e 2 têm em comum: escolher que nave se move, promover cartas e o Epic Hazard. Uma camada entre o Core e os módulos.
-import { plural } from './voo.js';
 
 export const CUPULA = { sub: 'submarina (site com o ícone de ondas)', bio: 'de astrobiologia (site com a folha)', atm: 'atmosférica (site com a nuvem)', push: 'push (site com o ícone push)' };
 export const cupulaTxt = c => CUPULA[c] ?? `num site de tipo ${c}`;
-const aquas = n => plural(n, 'Aqua', 'Aquas');
 /** As cartas pretas dos módulos não têm lado branco. No motor: f é a carta na mão, v é o preto no espaço e r é o roxo. */
 export const tresLados = c => ({ ...c, f: { ...c.f, soPreta: true }, v: c.f, r: c.v });
 
@@ -57,5 +55,5 @@ export const comFrota = Base => class extends Base {
   }
 
   // ---------- Epic Hazard (1A6) ----------
-  * epico(oque, risco) { const r = yield* this.escolhe(`Epic Hazard: ${oque}`, [{ k: 'rolar', texto: 'Rolar 1 dado', v: 0 }, ...(this.aquas >= this.finao ? [{ k: 'finao', texto: `Pagar FINAO: ${aquas(this.finao)}`, v: 1 }] : [])], { k: 'perigo', sempre: true, oque, epico: true, ...(risco ? { risco } : {}) }); if (r.v) { this.p.leo.ft -= this.finao; this.diz(`FINAO: pagou ${aquas(this.finao)} e passou sem dado (1A6a).`, { k: 'perigo' }); return true; } const d = this.d6('um dado de Epic Hazard'); this.diz(`Epic Hazard, ${oque}: saiu ${d}. ${d === 1 ? 'Falhou' : 'Deu certo: só o 1 falha'}.`, { k: d === 1 ? 'dano' : 'perigo', dado: d }); return d !== 1; }
+  * epico(oque, risco) { const r = yield* this.escolhe(`Epic Hazard: ${oque}`, [{ k: 'rolar', texto: 'Rolar 1 dado', v: 0 }, ...this.formasFinao(true)], { k: 'perigo', sempre: true, oque, epico: true, ...(risco ? { risco } : {}) }); if (r.v) { this.diz(`FINAO: pagou ${this.pagaFinao(r, true)} e passou sem dado (1A6a).`, { k: 'perigo' }); return true; } const d = this.d6('um dado de Epic Hazard'); this.diz(`Epic Hazard, ${oque}: saiu ${d}. ${d === 1 ? 'Falhou' : 'Deu certo: só o 1 falha'}.`, { k: d === 1 ? 'dano' : 'perigo', dado: d }); return d !== 1; }
 };
