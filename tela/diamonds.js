@@ -9,7 +9,7 @@ import { alcance, viagens, BURNS } from '../motor/viagem.js';
 import { destinos } from '../motor/dica.js';
 import { CASAS, escreve } from '../motor/regua.js';
 import { salva } from '../partidas.js';
-import { atualizaBusca } from './busca.js';
+import { atualizaBusca, ligaFiltros } from './busca.js';
 import { narra, secaoConta } from './viagem.js';
 import { novaConta, sobraDe, soma, etiquetas } from './burns.js';
 
@@ -63,7 +63,7 @@ function topo() {
 }
 function regua() { const s = P.seco; return el('div', { class: 'regua', 'aria-label': 'Casas da régua' }, CASAS.filter(c => c <= Math.max(P.wet, 288) + 72).map(c => el('span', { class: c === P.wet ? 'wet' : c === s ? 'dry' : c > s && c < P.wet ? 'cheio' : '' }, escreve(c)))); }
 function pontos(t, ...mais) { const p = P.placar(); return janela(t, el('table', {}, el('tbody', {}, el('tr', {}, el('td', {}, `Fichas (${P.fichas.length})`), el('td', {}, p.fichas)), p.missoes.map(m => el('tr', {}, el('td', {}, `${m.ok ? '✓' : '○'} ${m.nome}${m.ok ? '' : `, vale ${m.vp}`}`), el('td', {}, m.ok ? m.vp : 0))), el('tr', {}, el('td', {}, P.voltou ? `Volta a LEO no turno ${P.voltou}` : 'Volta a LEO'), el('td', {}, p.corrida)), el('tr', {}, el('td', {}, el('b', {}, 'Total')), el('td', {}, el('b', {}, p.total))))), mais); }
-const fotoFicha = f => [imagem(f.img, 'p', { alt: '' }), el('small', {}, TIPOS[f.tipo]), el('b', {}, `${f.vp} VP`)];
+const fotoFicha = f => { const no = T.origem(P, f); return [imagem(f.img, 'p', { alt: '' }), el('small', {}, TIPOS[f.tipo]), el('b', {}, `${f.vp} VP`), el('b', { class: 'letra' }, `letra ${f.esp}`), no != null && el('small', {}, `de ${P.nome(no)}`)]; };
 const tipoFicha = (t, fotos) => { const q = T.oqueFicha(P, t); return el('section', { class: 'tipo', 'data-tipo': t }, fotos, par(q.texto), q.missao && el('p', { class: 'certa' }, rico(q.missao))); };
 function minhasFichas() {
   const tenho = Object.keys(TIPOS).filter(t => P.fichas.some(f => f.tipo === t)), faltam = Object.keys(TIPOS).filter(t => !tenho.includes(t));
@@ -107,9 +107,14 @@ function operacoes() {
   const efeito = { descobrir: () => { const c = T.chances(D.sd, P.M.nos[P.no].site.tipo); return `Letra ${P.M.nos[P.no].site.tipo}: ${c.l.slice(0, 3).map(x => `${x.pct}% ${x.nome}`).join(', ')}. Não dá para desfazer.`; }, scanner: () => 'Gotas ajudam a saber se é gelo ou ciência. Não precisa estar perto. Não dá para desfazer.', isru: () => `Wet Mass ${escreve(P.wet)} → mais pesada, e com mais alcance. Um tanque por gota do site.` };
   return el('section', {}, el('h3', {}, P.operou ? 'Operação: já feita' : 'Operação: 1 por turno'), P.pedido.opcoes.map((o, i) => ['passo', 'fim'].includes(o.k) ? null : el('button', { class: 'op', 'data-op': o.k, onclick: () => acao(i) }, el('b', {}, o.texto), efeito[o.k] && el('small', {}, efeito[o.k]()))), P.pedido.nao.filter(o => o.k !== 'passo').map(o => el('div', { class: 'nao' }, el('b', {}, o.texto), el('br'), el('small', {}, `Não dá: ${o.motivo} (${o.regra})`))));
 }
-const secaoMissoes = () => el('section', {}, el('h3', {}, P.missoes.length > 1 ? 'Suas missões' : 'Sua missão'), P.missoes.map(m => { const g = P.progresso(m), b = el('i'); b.style.width = `${m.feita ? 100 : g.feito / g.n * 100}%`; return el('button', { class: 'missao' + (m.feita || (m.fim && g.ok) ? ' ok' : ''), onclick: () => verMissao(m) }, imagem(m.img, 'p', { alt: '' }), el('span', { class: 'cresce' }, el('b', {}, m.nome), ` · ${m.vp} VP`, el('small', { class: 'peq' }, el('br'), m.feita ? 'Cumprida!' : `${m.solo ? 'No fim: ' + m.solo.replace('Sozinho: ', '') : m.pt} ${g.n > 1 ? `(${g.feito} de ${g.n})` : ''}`), el('div', { class: 'barra' }, b))); }));
+/** O que a missão já tem e o que falta. Tocar no que falta mostra no mapa onde procurar. */
+function pecasDaMissao(m) {
+  const l = T.pecas(P, m); if (!l) return null; const vai = x => { $('#dlg').close(); if (x.no != null) { escolhe(x.no); mapa.enquadra([x.no, P.no]); } else ligaFiltros(x.filtro); };
+  return el('div', { class: 'pecas', role: 'group', 'aria-label': `O que conta para ${m.nome}` }, l.map(x => x.ok ? el('span', { class: 'peca tem', 'aria-label': `${x.nome}: já tem` }, `✓ ${x.t}`) : el('button', { class: 'peca', disabled: P.fim, 'aria-label': `${x.nome}: falta. Ver no mapa`, onclick: () => vai(x) }, x.t)), !P.fim && l.some(x => !x.ok) && el('small', {}, 'Toque no que falta para ver no mapa.'));
+}
+const secaoMissoes = () => el('section', {}, el('h3', {}, P.missoes.length > 1 ? 'Suas missões' : 'Sua missão'), P.missoes.map(m => { const g = P.progresso(m), b = el('i'); b.style.width = `${m.feita ? 100 : g.feito / g.n * 100}%`; return [el('button', { class: 'missao' + (m.feita || (m.fim && g.ok) ? ' ok' : ''), onclick: () => verMissao(m) }, imagem(m.img, 'p', { alt: '' }), el('span', { class: 'cresce' }, el('b', {}, m.nome), ` · ${m.vp} VP`, el('small', { class: 'peq' }, el('br'), m.feita ? 'Cumprida!' : `${m.solo ? 'No fim: ' + m.solo.replace('Sozinho: ', '') : m.pt} ${g.n > 1 ? `(${g.feito} de ${g.n})` : ''}`), el('div', { class: 'barra' }, b))), pecasDaMissao(m)]; }));
 function verMissao(m) {
-  const sites = (m.regra.sites || []).map(s => P.M.porNome.get(s)); const d = janela(m.nome, imagem(m.img, 'm', { alt: m.en, class: 'carta' }), par(`**${m.vp} VP.** ${m.pt}`), m.solo && par(`Adaptação nossa, porque no manual a conta é contra os outros jogadores. ${m.solo}`), sites.map(s => { const v = V?.para(s); return el('button', { class: 'op', onclick: () => { d.close(); escolhe(s); mapa.enquadra([s, P.no]); } }, el('b', {}, `Ver ${P.nome(s)} no mapa`), el('small', {}, `${P.M.onde(s)}${v ? '; ' + chega(v.turnos) : ''}`)); }));
+  const sites = (m.regra.sites || []).map(s => P.M.porNome.get(s)); const d = janela(m.nome, imagem(m.img, 'm', { alt: m.en, class: 'carta' }), par(`**${m.vp} VP.** ${m.pt}`), m.solo && par(`Adaptação nossa, porque no manual a conta é contra os outros jogadores. ${m.solo}`), pecasDaMissao(m), sites.map(s => { const v = V?.para(s); return el('button', { class: 'op', onclick: () => { d.close(); escolhe(s); mapa.enquadra([s, P.no]); } }, el('b', {}, `Ver ${P.nome(s)} no mapa`), el('small', {}, `${P.M.onde(s)}${v ? '; ' + chega(v.turnos) : ''}`)); }));
 }
 const ultimo = () => el('section', { class: 'diario' }, el('h3', {}, 'O que aconteceu'), P.log.filter(l => l.k !== 'turno').slice(-4).map(l => el('p', { class: 'peq' }, l.t)), el('button', { class: 'link', onclick: () => diario(P) }, 'Diário inteiro'));
 function telaPerder() { return [el('section', { class: 'agora' }, el('h2', {}, P.pedido.texto), el('p', {}, 'A nave se danificou. Ao tirar 1, você perde metade das fichas, arredondada para cima (iE4).')), el('div', { class: 'fichas' }, P.pedido.opcoes.map((o, i) => el('button', { onclick: () => acao(i) }, fotoFicha(P.fichas[o.i]))))]; }

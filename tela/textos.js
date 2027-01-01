@@ -38,6 +38,18 @@ export function oqueFicha(P, tipo, f) {
   return { nome, texto: `**${nome}**: ${TIPO_E[tipo]}. ${uso}`, missao: m ? `Conta para a sua missão **${m.nome}**: você tem ${q.feito} de ${q.n}.${gasta ? ' Se gastar, ela deixa de contar.' : ''}` : null };
 }
 
+/** O espaço de onde veio uma ficha que ainda é sua. O diário guarda a própria ficha, na mesma ordem de `pegas`: assim duas fichas iguais não se confundem. */
+export const origem = (P, f) => { const i = P.log.filter(l => l.k === 'ficha').findIndex(l => l.ficha === f); return i < 0 ? null : P.pegas[i].no; };
+/** O que uma missão junta, peça por peça: { t, nome, ok } e, no que falta, o filtro do mapa ou o lugar. Null se ela não junta nada. */
+export function pecas(P, m) {
+  const r = m.regra, q = P.progresso(m), n = (t, nome) => Array.from({ length: q.n }, (_, i) => ({ t, nome, ok: i < q.feito, filtro: ['missao:' + m.id] })); if (m.feita && !m.fim) return null;
+  switch (r.k) {
+    case 'espectros': { const tem = new Set(P.fichas.map(f => f.esp)); return ['C', 'M', 'S', 'D', 'V', 'H'].map(l => ({ t: l, nome: `letra ${l}`, ok: tem.has(l), filtro: ['letra' + l, 'ficha'] })); }
+    case 'tipo': return n(TIPOS[r.tipo], `ficha de ${TIPOS[r.tipo]}`); case 'total': case 'zona': return n('ficha', 'ficha');
+    case 'ficha': return r.sites.length < 2 ? null : r.sites.map(s => { const no = P.M.porNome.get(s); return { t: P.nome(no), nome: P.nome(no), ok: P.pegas.some(p => p.no === no), no }; });
+    default: return null;
+  }
+}
 /** Os lugares que servem para uma missão: { f, nota } ou, se nenhum lugar a resolve, { motivo }. Usa só o que já se sabe: a ficha fechada continua fechada. */
 export function lugaresDaMissao(P, m) {
   const r = m.regra, nos = P.M.nos, q = P.progresso(m), site = no => nos[no].site, ficha = no => P.fichasMapa.has(no), sites = r.sites?.map(s => P.M.porNome.get(s)), f = (f, nota) => ({ f, nota });

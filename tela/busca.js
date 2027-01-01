@@ -69,7 +69,8 @@ const limpaFiltros = () => { ligados = new Set(); refaz(); pintaFiltros(); };
 /** Põe estes lugares e a nave na parte do mapa que nenhum botão cobre. */
 const enquadra = nos => Q.mapa.enquadra([...nos, Q.tela.P.no], { margem: [aberta ? 76 : 24, $('#cam').offsetWidth + 24, aberta || $('#filtroLigado').hidden ? 44 : 94, 24] });
 /** Ao ligar um filtro, mostra os mais próximos se nenhum estiver à vista. */
-function troca(k) { ligados.has(k) ? ligados.delete(k) : ligados.add(k); tudo = false; foco = null; refaz(); pintaFiltros(); const m = Q.mapa; if (achados?.length && !achados.some(n => { const [x, y] = m.tela(m.pos[n]); return x > 20 && y > 70 && x < m.l - 70 && y < m.a - 40; })) enquadra(achados.slice(0, 6)); }
+function troca(k) { ligados.has(k) ? ligados.delete(k) : ligados.add(k); tudo = false; foco = null; refaz(); pintaFiltros(); mostraPerto(); }
+function mostraPerto() { const m = Q.mapa; if (achados?.length && !achados.some(n => { const [x, y] = m.tela(m.pos[n]); return x > 20 && y > 70 && x < m.l - 70 && y < m.a - 40; })) enquadra(achados.slice(0, 6)); }
 function refaz() { I = Q.tela.busca(); grupos = montaGrupos(Q.tela.P.M, I); const l = filtra(Q.tela.P.M, grupos, k => ligados.has(k)); const t = new Map(l?.map(no => [no, no === I.de ? 0 : I.rota(no)?.turnos ?? 99])); achados = l && l.sort((a, b) => t.get(a) - t.get(b) || Q.tela.P.M.nome(a).localeCompare(Q.tela.P.M.nome(b))); realca(); }
 function realca() { Q.mapa.realce = { nos: achados && new Set(achados), foco }; Q.mapa.pede(); }
 function pintaFiltros() {
@@ -85,6 +86,8 @@ function pintaFiltros() {
     at.length > 0 && achados.length > 0 && el('section', { id: 'achados' }, el('h3', {}, 'Os lugares, do mais perto ao mais longe'), achados.slice(0, tudo ? undefined : MUITOS).map(linha), !tudo && achados.length > MUITOS && el('button', { class: 'op', onclick: () => { tudo = true; pintaFiltros(); } }, `Mostrar os outros ${achados.length - MUITOS}`)));
   f.scrollTop = alto; if (foi) f.querySelector(`[data-f="${foi}"]`)?.focus({ preventScroll: true });
 }
+/** Liga só estes filtros, a pedido de outra parte da tela, e mostra a lista. */
+export function ligaFiltros(ks) { ligados = new Set(ks); foco = null; tudo = false; abre(); mostraPerto(); }
 /** Outra partida na tela: começa sem busca nem filtro. */
 export function trocaJogo() { if (dona === Q.id) return; dona = Q.id; ligados = new Set(); foco = null; achados = null; grupos = []; tudo = mais = false; aberta = false; texto = ''; Q.mapa.realce = null; mostra(); }
 /** A partida andou: o que combina pode ter mudado. */

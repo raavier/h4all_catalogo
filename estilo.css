@@ -70,3 +70,7 @@ section.tipo{margin-top:10px;border-left:3px solid var(--linha);padding-left:12p
 /* a viagem contada */
 #narra{flex:1;min-height:0;overflow:auto;padding:10px 14px 16px}#painel.narrando #corpo,#painel.narrando #filtros{display:none}.eventos{list-style:none;margin:.5em 0;padding:0}.eventos li{border-left:3px solid var(--linha);padding:.15em 0 .15em 10px;margin-top:6px}.eventos .gasta{border-color:var(--laranja)}.eventos .ganha{border-color:var(--verde)}.eventos .perigo{border-color:var(--vermelho)}.eventos .p{color:var(--vermelho)}small.soma{display:block}
 #filtroLigado{bottom:42px}#filtroLigado button{min-height:38px;padding-block:.2em}
+/* as peças de uma missão: o que já conta, em verde, e o que falta, em destaque */
+.pecas{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 10px}.pecas small{flex-basis:100%}.peca{min-width:44px;min-height:42px;display:grid;place-items:center;padding:.3em .7em;border-radius:10px;font-weight:700;text-align:center}.peca.tem{background:#124634;color:var(--verde);border:1px solid transparent}button.peca{background:none;border:2px dashed var(--laranja);color:var(--laranja)}
+.fichas .letra{color:var(--ciano)}.fichas span,.fichas button{align-content:start;max-width:120px}
+#narra .agora{position:sticky;top:-10px;z-index:1}#narra .agora h2{font-size:.95rem}
