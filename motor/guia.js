@@ -1,4 +1,5 @@
 // O conselheiro da campanha: qual é o próximo passo e por quê. Usa só o que está à vista. Jogando sozinho, também mede o ritmo.
+import { valorC } from './guia-m4.js';
 import { ZONAS } from './mapa.js';
 import { U, abastece, passos } from './regua.js';
 import { viagens, plural } from './voo.js';
@@ -23,12 +24,13 @@ export function valor(P, no, faces) {
 }
 /** O mesmo para o Core: fábrica com Claim, mais a colônia e a glória que a Crew deixa ali. */
 function valorCore(P, no, faces) {
-  const s = P.M.nos[no].site, z = P.M.nos[no].z, isru = P.isruDe(faces), ag = P.agua(no), tem = t => faces.some(f => f.tipo === t), crew = faces.some(f => f.humano), pq = []; let v = 0; if (s.nome === 'Kreutz Sungrazer') return { v: 0, pq };
+  const s = P.M.nos[no].site, z = P.M.nos[no].z, isru = P.isruDe(faces), ag = P.agua(no), tem = t => faces.some(f => f.tipo === t), crew = faces.some(f => f.humano && f.tipo !== 'contrato'), pq = []; let v = 0; if (s.nome === 'Kreutz Sungrazer') return { v: 0, pq };
   if (crew && P.glorias.has(z) && P.gloriaNaCrew === undefined) { v += 1; pq.push(`a glória de ${ZONAS[z]}: 1 VP, ou ${P.dados.rfg.glorias[z]} se voltar a LEO`); }
   if (P.claims.has(no) ? !P.fabricas.has(no) : !P.busted.has(no) && isru <= ag) {
     const p = P.claims.has(no) ? 1 : P.chance(no, no).certo ? 1 : Math.min(1, s.tam / 6), n = [...P.fabricas.keys()].filter(x => P.M.nos[x].site.tipo === s.tipo).length, col = crew ? 1 + (s.sub ? 2 : 0) + (s.bio ? 1 : 0) : 0, vale = 1 + ([8, 5, 4][n] ?? 4);
     if (tem('robonaut') && tem('refinery')) { v += p * (1 + vale + col); pq.push(`${Math.round(p * 100)}% de chance de Claim; com fábrica${col ? ' e colônia' : ''}, ${1 + vale + col} VP`); } else { v += p; pq.push(`${Math.round(p * 100)}% de chance de Claim: 1 VP`); }
   }
+  const ct = P.contrato && valorC(P, no, faces); if (ct) { v += ct.v; pq.push(ct.pq); }
   if (isru <= ag) pq.push(`dá para reabastecer: ${plural(1 + ag - isru, 'tanque', 'tanques')} por ano`); return { v, pq };
 }
 const nota = (x, r) => x.v - r.turnos * .55 - (r.perigos + (r.rad || 0)) * 1.3;

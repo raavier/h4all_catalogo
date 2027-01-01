@@ -1,1 +1,7 @@
 node_modules/
+# Fotos das telas mostram a arte das cartas: nunca entram aqui.
+fotos*/
+*.png
+*.webp
+*.jpg
+!icones/*.png

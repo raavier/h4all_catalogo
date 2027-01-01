@@ -30,7 +30,7 @@ export function lado(P, c, l) {
   if (c.tipo === 'colonist') x.push(c.robo ? `**Robô.** Vem para a sua mão, e uma fábrica de tipo ${c.esp} o constrói. Pode ser vendido em casa, e perdê-lo não é fatalidade.` : '**Human.** Chega sozinho à sua casa. Pode fundar colônias e pegar glórias. Se morrer, é fatalidade. Não pode ser vendido nem dispensado: isso é crime.');
   if (c.tipo === 'bernal' && l !== 'r') x.push('**Para ancorar:** uma Home Orbit, ou um espaço ao lado de uma fábrica sua, com os suportes que ela pede no mesmo stack. Eles são gastos.');
   x.push(l === 'r' ? c.tipo === 'bernal' ? '**É um Lab:** sustenta 2 Colonists e promove as outras cartas roxas.' : 'Este lado vale para sempre, e a habilidade dele funciona onde o Colonist estiver.' : c.tipo === 'bernal' ? `**Para promover:** ancorada ao lado de uma colônia sua ${cupulaTxt(c.cupula)}.` : `**Para promover:** numa colônia sua ${cupulaTxt(c.cupula)}, ou em qualquer Lab seu.`);
-  if (c[l].futuro) x.push('O texto em azul da carta é o **Future** dela. Os Futures pedem os Módulos 1 e 2 juntos, e ainda não estão no app.'); return x;
+  return x;
 }
 
 // ---------- stacks ----------
@@ -65,5 +65,5 @@ export const AJUDA = [
   ['Módulo 2: Colonists', ['Cada Bernal ancorada traz um. **Humans** chegam sozinhos. **Robots** vêm para a mão, e uma fábrica os constrói. Cada um tem uma profissão, que só funciona **onde ele está**: leve-o de foguete até lá.', `**Mineiro:** ${OFICIO.miner} **Prospector:** ${OFICIO.prospector} **Industrialista:** ${OFICIO.industrialist} **Engenheiro:** ${OFICIO.engineer}`]],
   ['Módulo 2: a segunda Bernal', ['Pode ser lançada ou montada no Home Bernal por **10 Aquas**. Ao lado das suas fábricas, vale 4 VP mais **a água de todas elas**.', 'Ao lado de uma colônia do tipo que ela pede, a operação Promote a transforma num **Lab**: sustenta 2 Colonists e promove as outras cartas.']],
   ['Módulo 2: Homestead', ['Outro jeito de fundar colônias: entregue uma carta preta que está em casa ou em LEO. Um Colonist se muda para uma fábrica sua, onde quer que ela esteja, e outro chega no lugar.']],
-  ['Módulo 2: o que ainda falta', ['Os **Futures** chegam na próxima versão, para quem joga com os Módulos 1 e 2 juntos. Delegados e votos são do Módulo 0, que o app não tem: as duas habilidades da Bernal diplomática não fazem nada aqui.']],
+  ['Módulo 2: o que ainda falta', ['As duas habilidades da Bernal diplomática contam delegados: só valem com o Módulo 4 ligado.']],
 ];

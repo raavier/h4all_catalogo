@@ -145,8 +145,10 @@ export class Campanha extends Nucleo {
     if (this.ano > c.fixo) { const d = this.d6('o dado do fim do jogo'); this.diz(`Dado do fim: saiu ${d}. ${d === 1 ? 'O jogo termina agora.' : 'O jogo continua: só o 1 encerra.'}`, { k: 'disco', dado: d }); return d === 1; }
     return false;
   }
+  /** O que acontece no começo do ano, antes da primeira escolha. */
+  * abreAno() {}
   * umTurno() {
-    for (;;) {
+    yield* this.abreAno(); for (;;) {
       this.antes(); yield* this.arruma(); const nao = [], ops = [...(this.naveMoveu ? [] : this.saidas(nao)), ...this.operacoes(nao), ...this.livres(nao), { k: 'fim', texto: 'Encerrar o ano', passa: true }];
       const r = yield* this.escolhe(`Ano ${this.ano}`, ops, { sempre: true, k: 'turno', nao });
       if (r.k === 'fim') return; if (r.k === 'passo') { yield* this.move(r); this.fimDoMove(); this.tickerTape(); } else if (this['op_' + r.k]) yield* this.executa(r); else if (r.k === 'desancorar') yield* this.livreComEscolha(r); else this['faz_' + r.k](r);
@@ -183,8 +185,9 @@ export class Campanha extends Nucleo {
     if (a.metodo === 'aviao' || (a.metodo === 'fabrica' && de.site && e.entrou == null)) { if (a.metodo === 'fabrica') x.push('decolou com a ajuda da fábrica (H6c)'); if (!this.seguro(e.no) && !(yield* this.perigo(`a ajuda da fábrica em ${this.nome(e.no)}`))) return true; }
     this.mov = { n, e: anda(this.M, n, e, v, a) }; const s = this.mov.e, ignora = a.metodo === 'fabrica' && de.site && e.entrou == null;
     if (a.usaPivo) x.push('virou num Hohmann com o Bonus Pivot, de graça'); if (a.custo.pivo) x.push('virou num Hohmann (2 burns)'); if (a.custo.entra) x.push(d.pouso === .5 ? 'meio lander burn (1 burn, metade do combustível)' : d.pouso ? 'lander burn (1 burn)' : 'entrou num espaço de burn (1 burn)'); if (a.doBonus) x.push(a.doBonus === a.custo.total ? 'pago com bônus' : `${a.doBonus} pago com bônus`); if (a.comb) x.push(`gastou ${plural(a.comb, 'passo', 'passos')} de combustível`); if (!x.length) x.push('de graça');
-    f.no = s.no; if (!n.frete) f.wet = wetDe(n, s); this.trilha.push(s.no); this.diz(`${nome}: ${x.join('; ')}.`, { k: 'passo', no: s.no });
-    if (d.perigo === 'aerobrake' && a.paraquedas) this.diz('O paraquedas magnético protege o foguete: sem dado.', { k: 'perigo' });
+    f.no = s.no; if (!n.frete) f.wet = wetDe(n, s); this.trilha.push(s.no); this.diz(`${nome}: ${x.join('; ')}.`, { k: 'passo', no: s.no }); this.passou(e.no, s.no);
+    if (a.livre) this.ignorou(s.no, nome);
+    else if (d.perigo === 'aerobrake' && a.paraquedas) this.diz('O paraquedas magnético protege o foguete: sem dado.', { k: 'perigo' });
     else if (d.perigo && !ignora) {
       if (d.perigo === 'aerobrake') { const velas = f.cartas.filter(c => this.face(c).vela); for (const c of velas) { this.volta(this.nave, c); this.diz(`${this.face(c).nome} queima ao entrar no aerobrake e volta para a mão (H6b).`, { k: 'dano' }); } if (velas.length && !f.cartas.length && !f.ft && !f.iso) { this.p[this.nave] = null; return true; } }
       if (!(yield* this.perigo(`${d.perigo === 'aerobrake' ? 'o aerobrake' : 'a caveira'} em ${nome}`))) return true;
@@ -201,11 +204,19 @@ export class Campanha extends Nucleo {
   feito(k, t) { if (this.config.cenario !== 'marte' || this.feitos[k]) return; this.feitos[k] = true; this.diz(`Primeiro a ${t}: +1 VP (iiD1).`, { k: 'cumpriu' }); }
   /** FINAO ou dado (H7). Devolve se a nave sobreviveu. */
   * perigo(oque) {
-    const r = yield* this.escolhe(`Perigo: ${oque}`, [{ k: 'rolar', texto: 'Rolar 1 dado', v: 0 }, ...(this.aquas >= this.finao ? [{ k: 'finao', texto: `Pagar FINAO: ${aquas(this.finao)}`, v: 1 }] : [])], { k: 'perigo', sempre: true, oque });
-    if (r.v) { this.p.leo.ft -= this.finao; this.diz(`FINAO: pagou ${aquas(this.finao)} e passou sem dado (H7e).`, { k: 'perigo' }); return true; }
+    const r = yield* this.escolhe(`Perigo: ${oque}`, [{ k: 'rolar', texto: 'Rolar 1 dado', v: 0 }, ...(this.aquas >= this.finao ? [{ k: 'finao', texto: `Pagar FINAO: ${aquas(this.finao)}`, v: 1 }] : []), ...this.outrasSaidas()], { k: 'perigo', sempre: true, oque });
+    if (r.v === 2) return this.usaSaida(oque); if (r.v) { this.p.leo.ft -= this.finao; this.diz(`FINAO: pagou ${aquas(this.finao)} e passou sem dado (H7e).`, { k: 'perigo' }); return true; }
     const d = this.d6('um dado de perigo'); if (d !== 1) { this.diz(`Perigo, ${oque}: saiu ${d}. Passou: só o 1 destrói a nave.`, { k: 'perigo', dado: d }); return true; }
     this.diz(`Perigo, ${oque}: saiu 1. ${this.nave === 'foguete' ? 'O foguete se perde: as cartas voltam para a sua mão, e os tanques somem' : `Você perde ${this.naveNome}`} (H7).`, { k: 'dano', dado: d }); this.perdeNave(); this.mov = null; return false;
   }
+  /** Outros jeitos de passar por um perigo sem dado. */
+  outrasSaidas() { return []; }
+  /** A nave acabou de ir de um espaço a outro. */
+  passou() {}
+  /** Entrou num perigo que uma habilidade deixa ignorar. */
+  ignorou() {}
+  /** Quanto o ISRU melhora só para prospectar este site. */
+  descProsp() { return 0; }
   /** Desfaz um stack à força: cartas para a mão, Crew para LEO, tanques somem. */
   desmancha(k) { const s = this.p[k]; for (const c of [...s.cartas]) this.volta(k, c); if (k !== 'leo') this.p[k] = null; }
   volta(k, c) {
@@ -298,7 +309,7 @@ export class Campanha extends Nucleo {
     const s = this.M.nos[no].site, ag = this.agua(no), ps = this.platsEm(no), m = ps[0], onde = ` em ${s.nome}`;
     const q = m ? (1 + ag - m.isru) * (this.temAqui(no, 'scavenging') ? 2 : 1) * (this.temPriv('dharma') && this.gloriaNaCrew !== undefined && this.aqui(no).includes(this.crewEm()) ? 2 : 1) * this.colhe(no) : 0;
     op(q > 0, { k: 'isru', no, n: q, texto: `ISRU Refuel${onde}${q > 0 ? `: ${tanques(q)}` : ''}` }, m ? `O ISRU de ${this.face(m.c).nome} é ${m.isru}, e o site tem ${plural(ag, 'gota', 'gotas')}. O ISRU precisa ser menor ou igual às gotas.` : this.semPlat(no), 'I5a');
-    const livre = !this.claims.has(no) && !this.busted.has(no), serve = ps.filter(p => p.isru <= ag && !(p.tipos.includes('raio'))), raio = ps.filter(p => p.tipos.includes('raio'));
+    const livre = !this.claims.has(no) && !this.busted.has(no), serve = ps.filter(p => p.isru - this.descProsp(no) <= ag && !(p.tipos.includes('raio'))), raio = ps.filter(p => p.tipos.includes('raio'));
     if (serve.length && livre) { const p = serve.find(x => x.tipos.includes('buggy')) ?? serve[0]; op(true, { k: 'prospectar', no, id: p.c.id, texto: `Prospect${onde} com ${this.face(p.c).nome}` }); }
     else if (!raio.length || !livre) op(false, { k: 'prospectar', no, texto: `Prospect${onde}` }, this.claims.has(no) ? 'O site já é seu.' : this.busted.has(no) ? 'O site está Busted: já foi prospectado sem sucesso, e não há segunda chance.' : m ? `O melhor ISRU aqui é ${m.isru}, e o site tem ${plural(ag, 'gota', 'gotas')}. O ISRU precisa ser menor ou igual às gotas.` : this.semPlat(no), 'I6');
     if (this.busted.has(no) && this.temAqui(no, 'revival')) op(s.tam >= 2, { k: 'reviver', no, texto: `Mine Revival${onde}` }, 'O site precisa ter tamanho 2 ou mais.', 'RF035');
@@ -307,7 +318,7 @@ export class Campanha extends Nucleo {
   /** Raygun: alcança os sites ao lado, mesmo de uma órbita. */
   raios(op, sites) {
     const nos = new Set(Object.values(this.p).filter(Boolean).map(s => s.no)); for (const no of nos) for (const p of this.platsEm(no)) if (p.tipos.includes('raio')) {
-      const perto = [no, ...this.vizinhos(no)].filter(x => this.M.nos[x].site && this.M.nos[x].z <= this.cen.zonaMax), alvos = perto.filter(x => !this.claims.has(x) && !this.busted.has(x) && p.isru <= this.agua(x) && (x === no || !this.M.nos[x].site.atm)); if (!perto.length) continue;
+      const perto = [no, ...this.vizinhos(no)].filter(x => this.M.nos[x].site && this.M.nos[x].z <= this.cen.zonaMax), alvos = perto.filter(x => !this.claims.has(x) && !this.busted.has(x) && p.isru - this.descProsp(x) <= this.agua(x) && (x === no || !this.M.nos[x].site.atm)); if (!perto.length) continue;
       op(alvos.length, { k: 'prospectar', id: p.c.id, no, raio: true, alvos, texto: `Prospect com o raygun ${this.face(p.c).nome}: ${plural(alvos.length, 'site', 'sites')} ao alcance` }, `Nenhum site aqui ou ao lado serve: o ISRU ${p.isru} precisa ser menor ou igual às gotas, e o site não pode já ter Claim, estar Busted, nem ter atmosfera se for à distância.`, 'I6a');
     }
   }
@@ -317,7 +328,7 @@ export class Campanha extends Nucleo {
   }
   entregas(no, op) { const s = this.M.nos[no].site, custo = 2 * Math.abs(this.M.nos[no].z - 2) + (s.tam >= 6 ? 1 : 0); for (const k of this.aqui(no)) for (const c of this.p[k].cartas) op(this.p[k].ft >= custo, { k: 'entregar', de: k, id: c.id, custo, texto: `Delivery: ${this.face(c).nome} de ${s.nome} a LEO por ${tanques(custo)}` }, `A entrega custa ${tanques(custo)} no mesmo stack (2 por zona até a Terra${s.tam >= 6 ? ', +1 por ser de tamanho 6 ou mais' : ''}), e ele tem ${this.p[k].ft}.`, 'I9'); }
   * op_renda() { this.operou = true; this.p.leo.ft++; this.diz(`Income: +1 Aqua. Você tem ${this.aquas}.`, { k: 'dinheiro' }); }
-  * op_pesquisar(r) { this.trava('a próxima carta do baralho'); this.operou = true; for (const id of r.ids) { const b = this.baralhos[this.carta.get(id).tipo]; b.splice(b.indexOf(id), 1); this.mao.push(id); } this.p.leo.ft -= r.custo; if (r.custo) { this.diz(`Research: ${r.ids.map(id => this.carta.get(id).f.nome).join(', ')} por ${aquas(r.custo)}${r.ids.length > 1 ? '. Os suportes que a carta pede vêm junto (I2g)' : ''}.`, { k: 'carta', id: r.id }); return; } const c = this.carta.get(r.id); this.diz(`Research: ${c.f.nome} veio para a mão. Sem rivais no leilão, o lance de 0 vence (I2).`, { k: 'carta', id: r.id }); }
+  * op_pesquisar(r) { this.trava('a próxima carta do baralho'); this.operou = true; for (const id of r.ids) { const b = this.baralhos[this.carta.get(id).tipo]; b.splice(b.indexOf(id), 1); this.mao.push(id); } this.p.leo.ft -= r.custo; if (r.lei) { this.diz(`Research: ${r.ids.map(id => this.carta.get(id).f.nome).join(', ')}, ${r.custo ? `por ${aquas(r.custo)}` : 'de graça'}. A lei Subsidized Research paga a primeira carta e um suporte (4G3d).`, { k: 'carta', id: r.id }); return; } if (r.custo) { this.diz(`Research: ${r.ids.map(id => this.carta.get(id).f.nome).join(', ')} por ${aquas(r.custo)}${r.ids.length > 1 ? '. Os suportes que a carta pede vêm junto (I2g)' : ''}.`, { k: 'carta', id: r.id }); return; } const c = this.carta.get(r.id); this.diz(`Research: ${c.f.nome} veio para a mão. Sem rivais no leilão, o lance de 0 vence (I2).`, { k: 'carta', id: r.id }); }
   * op_vender(r) { this.operou = true; const c = this.carta.get(r.id); if (r.leo) { const k = this.ondeEsta(r.id); this.tira(k, r.id); this.limpa(k); this.mao.push(r.id); this.feito('venda', 'vender um produto feito no espaço'); } else { this.mao.splice(this.mao.indexOf(r.id), 1); this.devolve(r.id); } this.p.leo.ft += r.v; this.diz(`Free Market: ${r.leo ? c.v.nome : c.f.nome} por ${aquas(r.v)}.${r.leo ? ' A patente volta para a sua mão (I3b).' : ''} Você tem ${this.aquas}.`, { k: 'dinheiro' }); }
   massaDe(id, peso) { return this.face({ id, lado: 'f', peso }).massa; }
   nomeDe(id, peso) { return this.carta.get(id).f.nome + (peso ? ` (${peso === 'p' ? 'pesado' : 'leve'})` : ''); }
@@ -326,10 +337,11 @@ export class Campanha extends Nucleo {
       const custo = vai.reduce((a, x) => a + this.massaDe(x.id, x.peso), 0), resto = this.aquas - custo, l = this.lancaveis().flatMap(id => this.formas(id).map(peso => ({ id, peso, m: this.massaDe(id, peso), v: vai.some(x => igual(x, { id, peso })), outro: vai.find(x => x.id === id && x.peso !== peso) }))).map(x => ({ ...x, cabe: x.m <= resto + (x.outro ? this.massaDe(x.id, x.outro.peso) : 0) }));
       const nao = l.filter(x => !x.v && !x.cabe).map(x => ({ k: 'boost', id: x.id, texto: this.nomeDe(x.id, x.peso), motivo: `Pesa ${x.m}, e sobram ${aquas(resto)}.`, regra: 'I4' }));
       const r = yield* this.escolhe('Boost: quais cartas vão para LEO?', [...l.filter(x => x.v || x.cabe).map(x => ({ k: 'boost', id: x.id, peso: x.peso, sim: x.v, texto: `${x.v ? 'Tirar' : 'Pôr'} ${this.nomeDe(x.id, x.peso)}` })), ...(vai.length ? this.rampas(custo) : []), { k: 'desiste', texto: 'Cancelar', passa: true }], { sempre: true, k: 'boost', vai: vai.map(x => x.id), custo, nao });
-      if (r.k === 'desiste') return; if (r.k === 'pronto') { const pg = r.custo ?? custo; this.operou = true; this.p.leo.ft -= pg; for (const x of vai) { this.mao.splice(this.mao.indexOf(x.id), 1); this.chegaLancada({ id: x.id, lado: 'f', ...(x.peso ? { peso: x.peso } : {}) }, r.d); } this.diz(`Boost: ${vai.map(x => this.nomeDe(x.id, x.peso)).join(', ')} em ${r.d === 'leo' ? this.pil('leo') : 'LEO'} por ${aquas(pg)}.`, { k: 'dinheiro' }); if (this.temPriv('launchfees')) { this.p.leo.ft++; this.diz('Launch Fees: +1 Aqua.', { k: 'dinheiro' }); } return; }
+      if (r.k === 'desiste') return; if (r.k === 'pronto') { const pg = r.custo ?? custo; this.operou = true; this.p.leo.ft -= pg; for (const x of vai) { this.saiDaMao(x.id); this.chegaLancada({ id: x.id, lado: 'f', ...(x.peso ? { peso: x.peso } : {}) }, r.d); } this.diz(`Boost: ${vai.map(x => this.nomeDe(x.id, x.peso)).join(', ')} em ${r.d === 'leo' ? this.pil('leo') : 'LEO'} por ${aquas(pg)}.`, { k: 'dinheiro' }); if (this.temPriv('launchfees') && !this.boostLivre) { this.p.leo.ft++; this.diz('Launch Fees: +1 Aqua.', { k: 'dinheiro' }); } return; }
       const j = vai.findIndex(x => x.id === r.id); if (j >= 0) vai.splice(j, 1); if (!r.sim) vai.push({ id: r.id, peso: r.peso });
     }
   }
+  saiDaMao(id) { this.mao.splice(this.mao.indexOf(id), 1); }
   /** Para onde se pode lançar, e por quanto. */
   rampas(custo) { return [{ k: 'pronto', texto: `Lançar por ${aquas(custo)}`, pri: true }]; }
   chegaLancada(c) { this.p.leo.cartas.push(c); }
@@ -345,7 +357,7 @@ export class Campanha extends Nucleo {
   * op_ar(r) { const f = this.p.foguete; this.operou = true; if (!this.moveu && this.parada === f.no && !(yield* this.perigo(`continuar no aerobrake em ${this.nome(f.no)}`))) return; const a = abastece(f.wet, r.n); f.wet = a.wet; this.diz(`Air-Eater: +${tanques(a.postos)}, 5 menos o consumo do motor (I5c).`, { k: 'agua' }); }
   * op_prospectar(r) {
     let alvos = [r.no]; if (r.raio) { alvos = r.alvos; if (alvos.length > 1) { alvos = []; for (;;) { const q = yield* this.escolhe('Raygun: quais sites prospectar?', [...r.alvos.map(no => ({ k: 'alvo', no, sim: alvos.includes(no), texto: `${alvos.includes(no) ? 'Tirar' : 'Pôr'} ${this.nome(no)}` })), ...(alvos.length ? [{ k: 'pronto', texto: `Prospectar ${plural(alvos.length, 'site', 'sites')}`, pri: true }] : []), { k: 'desiste', texto: 'Cancelar', passa: true }], { sempre: true, k: 'alvos', alvos: [...alvos] }); if (q.k === 'desiste') return; if (q.k === 'pronto') break; if (q.sim) alvos.splice(alvos.indexOf(q.no), 1); else alvos.push(q.no); } } }
-    else { const p = this.face({ id: r.id, lado: this.ladoDe(r.id) }).plat; if (p.k.includes('buggy')) for (const par of this.M.buggy) if (par.includes(r.no)) { const d = par.find(x => x !== r.no); if (!this.claims.has(d) && !this.busted.has(d) && this.isru({ id: r.id, lado: this.ladoDe(r.id) }, r.no) <= this.agua(d)) alvos.push(d); } }
+    else { const p = this.face({ id: r.id, lado: this.ladoDe(r.id) }).plat; if (p.k.includes('buggy')) for (const par of this.M.buggy) if (par.includes(r.no)) { const d = par.find(x => x !== r.no); if (!this.claims.has(d) && !this.busted.has(d) && this.isru({ id: r.id, lado: this.ladoDe(r.id) }, r.no) - this.descProsp(d) <= this.agua(d)) alvos.push(d); } }
     this.operou = true; const c = { id: r.id, lado: this.ladoDe(r.id) }, buggy = !r.raio && this.face(c).plat.k.includes('buggy'), res = [];
     for (const no of alvos) { const q = this.chance(no, r.no, r.raio); if (q.certo) { res.push({ no, ok: true }); this.diz(`${this.nome(no)}: tamanho ${q.tam}, sucesso sem precisar de dado.`, { k: 'dado' }); continue; } let d = this.d6('um dado de prospecção'), ok = d - q.desc <= q.tam; this.diz(`${this.nome(no)}: saiu ${d}${q.desc ? ` − ${q.desc}` : ''}. ${ok ? 'Sucesso' : 'Falhou'}: precisa ser ${q.tam} ou menos.`, { k: 'dado', dado: d }); if (!ok && buggy) { d = this.d6('um dado de prospecção'); ok = d - q.desc <= q.tam; this.diz(`O buggy tenta de novo: saiu ${d}. ${ok ? 'Sucesso' : 'Falhou'}.`, { k: 'dado', dado: d }); } res.push({ no, ok, q }); }
     for (const [tem, nome] of [[this.temAqui(r.no, 'rerrola') && !this.usos.has('rerrola'), 'Microprobe'], [r.raio && this.temPriv('blink'), 'Blink Telescope']]) { const f = res.filter(x => !x.ok && (nome !== 'Microprobe' || x.no === r.no)).sort((a, b) => b.q.tam - a.q.tam)[0]; if (!tem || !f) continue; this.usos.add('rerrola'); const d = this.d6('um dado de prospecção'); f.ok = d - f.q.desc <= f.q.tam; this.diz(`${nome}: nova tentativa em ${this.nome(f.no)}, saiu ${d}. ${f.ok ? 'Sucesso' : 'Falhou'}.`, { k: 'dado', dado: d }); }
@@ -377,10 +389,11 @@ export class Campanha extends Nucleo {
     if (!so) l.push({ k: 'claims', nome: 'Claims', n: this.claims.size, vp: this.claims.size, como: [] }, { k: 'colonias', nome: 'Colônias', n: col.length, vp: soma(col, x => x), como: [] }, { k: 'foguete', nome: 'Foguete no mapa', n: this.p.foguete ? 1 : 0, vp: this.p.foguete ? 1 : 0, como: [] }); if (this.config.cenario === 'marte') l.push({ k: 'feitos', nome: 'Feitos de Marte', n: Object.keys(this.feitos).length, vp: Object.keys(this.feitos).length, como: Object.keys(this.feitos).map(k => ({ pouso: 'pousar', fabrica: 'fábrica', venda: 'vender produto' })[k]) });
     return { l, total: soma(l, x => x.vp) };
   }
-  nivel(vp) { return nivel(vp, this.config.cenario); }
+  nivelDe() { return this.config.cenario; }
+  nivel(vp) { return nivel(vp, this.nivelDe()); }
   acaba() { const p = this.placar(); this.fim = { ...p, anos: this.ano, nivel: this.nivel(p.total) }; this.diz(`Fim: ${p.total} VP. ${this.fim.nivel.nome}.`, { k: 'fim' }); }
 }
 /** In Pursuit of Happiness: a tabela do manual (iiD2). Race to Mars: faixas nossas, porque no manual vence quem tem mais. */
-export const NIVEIS = { felicidade: [[0, 'Dystopia'], [7, 'Struggles'], [17, 'Prosperity'], [27, 'Utopia']], marte: [[0, 'Ensaio'], [8, 'Primeiros passos'], [14, 'Pioneiros'], [20, 'Marte é nosso']], ceo: [[0, 'Demitido'], [30, 'Controversial'], [35, 'Good'], [40, 'Memorable'], [60, 'Legendary']], altruismo: [[0, 'Ainda não'], [40, 'Vitória'], [60, 'Vitória folgada']] };
-export const nivel = (vp, c) => { const l = NIVEIS[c], i = l.findLastIndex(x => vp >= x[0]); return { nome: l[i][1], prox: l[i + 1] ? { vp: l[i + 1][0], nome: l[i + 1][1] } : null }; };
+export const NIVEIS = { felicidade: [[0, 'Dystopia'], [7, 'Struggles'], [17, 'Prosperity'], [27, 'Utopia']], marte: [[0, 'Ensaio'], [8, 'Primeiros passos'], [14, 'Pioneiros'], [20, 'Marte é nosso']], ceo: [[0, 'Demitido'], [30, 'Controversial'], [35, 'Good'], [40, 'Memorable'], [60, 'Legendary']], altruismo: [[0, 'Ainda não'], [40, 'Vitória'], [60, 'Vitória folgada']], ceoF: [[0, 'Controversial'], [78, 'Good'], [95, 'Memorable'], [115, 'Legendary']], altruismoF: [[0, 'Ainda não'], [100, 'Vitória']] };
+export const nivel = (vp, c) => { const l = NIVEIS[c], i = Math.max(0, l.findLastIndex(x => vp >= x[0])); return { nome: l[i][1], prox: l[i + 1] ? { vp: l[i + 1][0], nome: l[i + 1][1] } : null }; };
 export const novaConfig = (x = {}) => ({ jogo: 'rfg', versao: VERSAO, cenario: 'marte', crew: ['CQ042', 'f'], semente: crypto.getRandomValues(new Uint32Array(1))[0], ...x });

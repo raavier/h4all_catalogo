@@ -24,7 +24,7 @@ export function lado(c, l) {
   const f = c[l], x = []; if (f.carga != null) x.push(`**Limite de carga ${f.carga}.** Quanto peso ele leva, sem contar a massa dele.${f.soFabrica ? ' **Factory Loading Only:** só recebe carga numa fábrica sua.' : ''}${f.pivo ? ` Vira em até ${plural(f.pivo, 'Hohmann', 'Hohmanns')} por ano, de graça.` : ''}`);
   if (f.tri?.cor === 'iso') x.push(`**Só queima isótopo** de tipo ${c.esp}, feito nas suas fábricas de tipo ${c.esp}, 1 tanque por operação.${f.tri.mais ? ` O afterburn gasta 1 passo e soma **${f.tri.mais}** de thrust naquele movimento, e ainda dá 1 therm de frio.` : ''} Os suportes dele não mudam o thrust nem o consumo.`);
   if (l !== 'r') x.push(`**Para promover:** uma colônia sua ${cupulaTxt(c.cupula)}. A operação Promote vira a carta para o roxo.`); else if (c.tipo === 'freighter') x.push('**Frota:** com este lado em jogo, todas as suas fábricas viram Mobile Factories e podem voar como ele.'); else x.push('**Terawatt:** entra e sai dos cometas sinódicos em qualquer season.');
-  if (f.futuro) x.push('O texto em azul da carta é o **Future** dela. Os Futures pedem os Módulos 1 e 2 juntos, e ainda não estão no app.'); return x;
+  return x;
 }
 export const resumo = f => [f.carga != null && `leva ${f.carga}${f.soFabrica ? ', só carrega em fábrica' : ''}`, f.pivo && f.carga != null && `${plural(f.pivo, 'virada grátis', 'viradas grátis')}`, f.tri?.mais && `afterburn +${f.tri.mais}`].filter(Boolean);
 export const regraFrete = (P, n) => `${plural(num(n.net), 'burn', 'burns')} por ano, sem combustível. Pousa e decola sozinho só em sites de tamanho ${n.ergue} ou menor; nos maiores, usa a ajuda de uma fábrica, se não houver lander burn, ou desce por um aerobrake (1B4b).`;
@@ -33,5 +33,5 @@ export const AJUDA = [
   ['Módulo 1: Mobile Factories', ['Promova o Freighter numa colônia do tipo que a carta pede, e **todas as suas fábricas podem voar**. A fábrica só existe em cima de uma Claim sua: saiu, acabou; pousou em outra Claim, recomeça. Uma com colônia não sai mais.']],
   ['Módulo 1: GW e TW Thrusters', ['Motores enormes, que só queimam **isótopo**. O tipo do isótopo é a letra da carta, e só fábricas dessa letra o fazem, 1 tanque por ano. O afterburn soma muito thrust: serve para pousar e decolar de mundos grandes.']],
   ['Módulo 1: elevadores', ['Luna, Marte, Saturno, Urano, Netuno, Pluto, Charon e Haumea têm um **Space Elevator** possível. Fábrica numa ponta, cubo seu na outra e um Epic Hazard: só o 1 falha.', 'Depois, cartas e tanques sobem e descem de graça, e as fábricas ligadas valem o dobro do preço no fim.']],
-  ['Módulo 1: o que ainda falta', ['Os **Futures** chegam com o Módulo 2. Levar uma Mobile Factory como carga dentro de outra nave ainda não dá no app; no manual, dá (1B6a).']],
+  ['Módulo 1: o que ainda falta', ['Levar uma Mobile Factory como carga dentro de outra nave ainda não dá no app; no manual, dá (1B6a).']],
 ];
