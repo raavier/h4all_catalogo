@@ -9,6 +9,18 @@ App pessoal, de acesso restrito, para aprender um jogo de tabuleiro de exploraç
 
 Mudou uma regra de modo que partidas guardadas não se refaçam? Some 1 em `VERSAO`, no `motor/diamonds.js` ou no `motor/campanha.js`.
 
+## Ler uma partida pelo ID
+
+Toda partida tem um ID e um endereço, `https://foguete-4-all.web.app/#p/<id>`, que abre direto nela. O ID aparece também na tela da partida e na lista. Quando alguém mandar o ID ou o endereço, comece por aqui, antes de perguntar o que aconteceu:
+
+```
+node ferramentas/partidas.mjs                 # as mais recentes
+node ferramentas/partidas.mjs <id>            # como está agora: naves, cartas, pontos, opções, e o que não dá, com o porquê
+node ferramentas/partidas.mjs <id> diario     # tudo o que aconteceu, com cada escolha
+```
+
+A ferramenta só lê, com a conta do robô de ajuda, e refaz a partida com o motor deste repositório.
+
 ## Testar e publicar
 
 ```
