@@ -6,34 +6,38 @@ export const plural = (n, um, varios) => `${typeof n === 'number' ? num(n) : n} 
 
 /** Liga um motor: a conta do net thrust, peça por peça, ou o motivo de não dar. `f` = { no, wet, seco, cor }. */
 export function liga(M, f, m, ctx) {
-  const t = m.tri, partes = [{ t: `Thrust da carta ${m.nome}`, v: t.t, regra: 'H3' }], z = M.nos[f.no].z, push = !!(t.push && ctx.powersat), consumo = t.c[0] / t.c[1], nao = (motivo, regra) => ({ motivo, regra, m });
-  if (t.solar && z === 8 && !push) return nao('Cartas de energia solar não funcionam na zona de Neptune (J3a).', 'J3a');
+  const t = m.tri, mod = m.mod, solar = t.solar || mod?.solar, partes = [{ t: `Thrust da carta ${m.nome}`, v: t.t, regra: 'H3' }], z = M.nos[f.no].z, push = !!(t.push && ctx.powersat), consumo = t.c[0] / t.c[1] * (mod ? mod.c[0] / mod.c[1] : 1), nao = (motivo, regra) => ({ motivo, regra, m });
+  if (m.motivo) return nao(m.motivo, 'J3');
+  if (solar && z === 8 && !push) return nao('Cartas de energia solar não funcionam na zona de Neptune (J3a).', 'J3a');
   const grau = consumo === 0 || t.cor === 'terra' || f.cor !== 'terra'; let wet = f.wet;
   if (m.ab) {
     if (!t.ab) return nao('Este motor não tem afterburn.', 'H3a'); if (!grau) return nao('O tanque está com terra, e este motor só queima água.', 'F4c');
     wet = gasta(f.wet, f.seco, t.ab); if (wet === null) return nao(`O afterburn gasta ${plural(t.ab, 'passo', 'passos')} de combustível, e você tem ${passos(f.wet, f.seco)}.`, 'H3a');
     partes.push({ t: `Afterburn: gasta ${plural(t.ab, 'passo', 'passos')} de combustível`, v: 1, regra: 'H3a' });
   }
+  for (const x of mod?.l ?? []) if (x.t) partes.push({ t: `Suporte ${x.nome}`, v: x.t, regra: 'J5a' });
   const c = classe(wet); partes.push({ t: `Classe ${c.nome}: Wet Mass ${escreve(wet)}`, v: c.mod, regra: 'H3b' });
-  if (t.solar) partes.push({ t: `Energia solar na zona`, v: M.zonas[z].solar, regra: 'H3c', zona: z });
-  if (push) partes.push({ t: 'Push do Powersat', v: 1, regra: 'H3d' });
+  if (solar) partes.push({ t: `Energia solar na zona`, v: M.zonas[z].solar, regra: 'H3c', zona: z });
+  if (push) partes.push({ t: 'Push do Powersat', v: m.magbeam ? 3 : 1, regra: 'H3d' });
   const net = partes.reduce((a, p) => a + p.v, 0);
-  return { m, net, base: t.t, consumo, grau, seco: f.seco, wet, max: passos(wet, f.seco), partes, vela: !!m.vela, ab: !!m.ab };
+  return { m, net, base: t.t, consumo, grau, seco: f.seco, wet, max: passos(wet, f.seco), partes, vela: !!m.vela, ab: !!m.ab, pivos: t.pivo || 0, magsail: !!m.magsail };
 }
 /** O começo de um movimento com a nave ligada `n`. `f` conta os passos gastos, com fração; `max` é o que havia. */
-export const sai = (no, n, x = {}) => ({ no, entrou: null, burns: Math.max(0, n.net), bonus: 0, f: 0, max: n.max, oberth: false, ...x });
+export const sai = (no, n, x = {}) => ({ no, entrou: null, burns: Math.max(0, n.net), bonus: 0, pivos: n.pivos || 0, f: 0, max: n.max, oberth: false, ...x });
 export const wetDe = (n, e) => gasta(n.wet, n.seco, teto(e.f)) ?? n.seco;
+const CORES = { blue: 'azul', yellow: 'amarela', red: 'vermelha' };
 export const BURN = x => plural(x, 'burn', 'burns');
 
 /** Avalia um passo. R = { fabricas, colonias, powersat, zonaMax, tanques(no) }. Quando não dá, o motivo é para quem joga ler. */
 export function avalia(M, n, e, v, R) {
-  const o = M.nos[e.no], d = M.nos[v.para], pivo = M.vira(e.no, e.entrou, v.rota) ? 2 : 0; let entra = d.t === 'burn' || d.rotulo === 'saida' ? 1 : 0, metodo = null, agua = 0, perigos = d.perigo ? 1 : 0;
+  const o = M.nos[e.no], d = M.nos[v.para], vira = M.vira(e.no, e.entrou, v.rota), usaPivo = vira && e.pivos > 0, pivo = vira && !usaPivo ? 2 : 0, net = e.semMotor ? -99 : n.net; let entra = d.t === 'burn' || d.rotulo === 'saida' ? 1 : 0, metodo = null, agua = 0, perigos = d.perigo ? 1 : 0;
   const c = { pivo, entra, total: pivo + entra, lander: d.pouso || 0 }, nao = (motivo, regra, cod) => ({ pode: false, custo: c, motivo, regra, cod });
   if (v.contra) return nao('Esta linha é um caminho de aerobrake: só se anda no sentido da seta.', 'B7e', 'seta');
   if (v.rota === e.entrou && o.rotulo !== 'saida') return nao('Você acabou de vir por esta linha. No mesmo turno não se volta por onde veio.', 'H4e', 'volta');
   if (d.z > (R.zonaMax ?? 8)) return nao('Fica fora da área deste cenário.', 'iiD', 'area');
+  if (o.cor !== d.cor && R.season) { const s = R.season(e.turno ?? 1), c = [o.cor, d.cor].find(x => x && x !== s); if (c) return nao(`O aro ${CORES[c]} é de um cometa: só se entra ou sai dali na season ${CORES[c]}, e ${(e.turno ?? 1) > 1 ? 'naquele ano será' : 'agora é'} a ${CORES[s]}.`, 'B7h', 'sinodico'); }
   const safe = no => R.colonias.has(no) || R.powersat;
-  if (o.site && e.entrou == null && !(n.net > o.site.tam)) {
+  if (o.site && e.entrou == null && !(net > o.site.tam)) {
     if (!R.fabricas.has(e.no)) return nao(`Decolar daqui exige net thrust maior que o tamanho do site, ${o.site.tam}. O seu é ${n.net}.`, 'H6a', 'decolar');
     if (d.pouso) {
       agua = 2 * Math.ceil(n.wet / U); if (!o.site.atm) return nao(`Seu net thrust (${n.net}) não passa do tamanho ${o.site.tam}, e a ajuda da fábrica não serve para sair por um lander burn.`, 'H6c', 'decolar');
@@ -42,8 +46,8 @@ export function avalia(M, n, e, v, R) {
   }
   if (d.site) {
     if (v.pontilhada) metodo = 'aerobrake';
-    else if (!(n.net > d.site.tam)) {
-      if (!R.fabricas.has(v.para)) return nao(`Pousar em ${M.nome(v.para)} exige net thrust maior que o tamanho do site, ${d.site.tam}. O seu é ${n.net}.`, 'H6a', 'pousar');
+    else if (!(net > d.site.tam)) {
+      if (!R.fabricas.has(v.para)) return e.semMotor ? nao('O motor parou de funcionar no caminho, e sem motor não há pouso com thrust.', 'H2a', 'pousar') : nao(`Pousar em ${M.nome(v.para)} exige net thrust maior que o tamanho do site, ${d.site.tam}. O seu é ${n.net}.`, 'H6a', 'pousar');
       if (o.pouso) return nao(`Seu net thrust (${n.net}) não passa do tamanho ${d.site.tam}, e a ajuda da fábrica não vale quando se chega por um lander burn.`, 'H6c', 'pousar');
       metodo = 'fabrica'; if (!safe(v.para)) perigos++;
     }
@@ -54,7 +58,9 @@ export function avalia(M, n, e, v, R) {
   const comb = (doThrust - (entra && d.pouso === .5 ? .5 : 0)) * n.consumo;
   if (comb > 0 && !n.grau) return nao('O tanque está com terra, e este motor só queima água.', 'F4c', 'combustivel');
   if (comb > 0 && teto(e.f + comb) > e.max) return nao(`${BURN(doThrust)} ${doThrust === 1 ? 'gasta' : 'gastam'} ${plural(comb, 'passo', 'passos')} de combustível, e restam ${num(Math.max(0, e.max - e.f))}.`, 'H5d', 'combustivel');
-  const r = { pode: true, custo: c, doBonus, doThrust, comb, metodo, agua, perigos };
+  const azul = d.azul && R.season && R.season(e.turno ?? 1) !== 'blue', cinto = d.t === 'radhaz', fly = e.semMotor ? 0 : d.flyby === 'thrust' ? (e.oberth ? 0 : n.base + (n.ab ? 1 : 0)) : azul ? 0 : d.flyby || (cinto && n.magsail && R.cinto && !e.cintos?.includes(v.para) ? 1 : 0);
+  if (d.perigo === 'aerobrake' && R.paraquedas) perigos--;
+  const r = { pode: true, custo: c, doBonus, doThrust, comb, metodo, agua, perigos, fly, azul, usaPivo, paraquedas: !!R.paraquedas, rad: cinto && R.cinto ? R.cinto(net, e.turno ?? 1) : 0 };
   if (d.pouso && !e.testando) { const s = { ...anda(M, n, e, v, r), testando: true }; const pq = saidaDoLander(M, n, s, R, 0); if (pq !== true) return nao(`Num lander burn não se para, e daí não há como seguir: ${pq}`, 'H5e', 'lander'); }
   return r;
 }
@@ -67,8 +73,8 @@ function saidaDoLander(M, n, e, R, prof) {
 /** O estado depois do passo, sem contar os dados. */
 export function anda(M, n, e, v, a) {
   const d = M.nos[v.para], ob = d.flyby === 'thrust', s = { ...e, no: v.para, entrou: v.rota, burns: e.burns - a.doThrust, bonus: e.bonus - a.doBonus, f: e.f + a.comb, oberth: e.oberth || ob };
-  if (!e.semMotor) s.bonus += ob ? (e.oberth ? 0 : n.base + (n.ab ? 1 : 0)) : d.flyby || 0;
-  if (d.perigo === 'aerobrake' && n.vela) { s.burns = 0; s.semMotor = true; }
+  s.bonus += a.fly; if (a.usaPivo) s.pivos--; if (d.t === 'radhaz' && n.magsail) s.cintos = [...(e.cintos || []), v.para];
+  if (d.perigo === 'aerobrake' && n.vela && !a.paraquedas) { s.burns = 0; s.semMotor = true; }
   return s;
 }
 class Fila {
@@ -80,28 +86,31 @@ const caminho = r => { const l = []; for (; r; r = r.de) l.push(r); return l.rev
 /** Até onde dá para ir e parar neste movimento. Mapa: espaço → rotas, da mais barata para a mais segura. */
 export function alcance(M, n, e, R) {
   const fila = new Fila(), vistos = new Map(), out = new Map(); let giros = 0;
-  const nova = r => { const k = r.no + ':' + r.entrou, l = vistos.get(k) ?? []; if (l.some(o => o.f <= r.f + EPS && o.burns >= r.burns && o.burns + o.bonus >= r.burns + r.bonus && o.perigos <= r.perigos)) return; l.push(r); vistos.set(k, l); fila.poe(r.f * 1e4 + r.gastos * 1e3 + r.perigos * 150 + r.tam, r); };
-  nova({ ...e, de: null, perigos: 0, tam: 0, fly: [], gastos: 0 });
+  const nova = r => { const k = r.no + ':' + r.entrou, l = vistos.get(k) ?? []; if (l.some(o => o.f <= r.f + EPS && o.burns >= r.burns && o.burns + o.bonus >= r.burns + r.bonus && (o.pivos || 0) >= (r.pivos || 0) && o.perigos + o.rad <= r.perigos + r.rad + EPS)) return; l.push(r); vistos.set(k, l); fila.poe(r.f * 1e4 + r.gastos * 1e3 + (r.perigos + r.rad) * 150 + r.tam, r); };
+  nova({ ...e, de: null, perigos: 0, rad: 0, tam: 0, fly: [], gastos: 0 });
   while (fila.n && giros++ < 40000) {
-    const r = fila.tira(), no = M.nos[r.no]; if (r.de && !no.pouso) { const l = out.get(r.no) ?? []; if (!l.some(o => o.perigos <= r.perigos)) { l.push(r); out.set(r.no, l); } }
+    const r = fila.tira(), no = M.nos[r.no]; if (r.de && !no.pouso) { const l = out.get(r.no) ?? []; if (!l.some(o => o.perigos + o.rad <= r.perigos + r.rad + EPS)) { l.push(r); out.set(r.no, l); } }
     if (r.de && no.site) continue;
-    for (const v of M.viz[r.no]) { const a = avalia(M, n, r, v, R); if (!a.pode) continue; const s = anda(M, n, r, v, a), fly = M.nos[v.para].flyby; if (fly && r.fly.includes(v.para)) s.bonus = r.bonus - a.doBonus; nova({ ...s, de: r, perigos: r.perigos + a.perigos, tam: r.tam + 1, fly: fly ? [...r.fly, v.para] : r.fly, gastos: r.gastos + a.doThrust }); }
+    for (const v of M.viz[r.no]) { const a = avalia(M, n, r, v, R); if (!a.pode) continue; const s = anda(M, n, r, v, a), fly = M.nos[v.para].flyby; if (fly && r.fly.includes(v.para)) s.bonus = r.bonus - a.doBonus; nova({ ...s, de: r, perigos: r.perigos + a.perigos, rad: r.rad + a.rad, tam: r.tam + 1, fly: fly ? [...r.fly, v.para] : r.fly, gastos: r.gastos + a.doThrust }); }
   }
-  return new Map([...out].map(([no, l]) => [no, l.map(r => ({ gastos: r.gastos, f: r.f, perigos: r.perigos, wet: wetDe(n, r), passos: caminho(r).slice(1).map(x => ({ no: x.no, rota: x.entrou })) }))]));
+  return new Map([...out].map(([no, l]) => [no, l.map(r => ({ gastos: r.gastos, f: r.f, perigos: r.perigos, rad: r.rad, wet: wetDe(n, r), passos: caminho(r).slice(1).map(x => ({ no: x.no, rota: x.entrou })) }))]));
 }
 /** Viagens de vários turnos, trocando de motor entre um turno e outro. `ini` = { no, wet, seco, cor }; `motores` = cartas ligáveis. Devolve espaço → { turnos, wet, perigos, passos }.
  *  `agora`: um estado a meio do movimento, { n, e }. */
 export function viagens(M, motores, ini, ctx, R, { maxTurnos = 8, alvo = null, agora = null, comeca = 1, seguro = false } = {}) {
   const fila = new Fila(), vistos = new Map(), out = new Map(), lig = new Map(); let giros = 0;
   const ligados = (no, wet, semVela) => { const k = `${M.nos[no].z}:${wet}:${semVela}`; if (!lig.has(k)) lig.set(k, motores.filter(m => !(semVela && m.vela)).map(m => liga(M, { ...ini, no, wet }, m, ctx)).filter(x => !x.motivo)); return lig.get(k); };
-  const nova = r => { const k = r.no + ':' + r.entrou, l = vistos.get(k) ?? [], resta = r.max - r.f, b = r.burns + r.bonus; if (l.some(o => o.turno <= r.turno && o.resta >= resta - EPS && o.perigos <= r.perigos && (o.turno < r.turno || (o.b >= b && o.burns >= r.burns && o.net >= r.net)))) return; if (l.length > 24) return; l.push({ turno: r.turno, resta, b, burns: r.burns, perigos: r.perigos, net: r.n?.net ?? 0 }); vistos.set(k, l); fila.poe(r.turno * 1e6 - resta * 1e3 + r.perigos * 2500 + r.tam, r); };
-  const inicia = (no, wet, turno, de, perigos, tam, semVela) => { for (const n of ligados(no, wet, semVela)) nova({ ...sai(no, n), n, turno, de, perigos, tam, fly: [], inicio: true, semVela }); };
-  if (agora) nova({ ...agora.e, n: agora.n, turno: 1, de: null, perigos: 0, tam: 0, fly: [], inicio: true }); else inicia(ini.no, ini.wet, comeca, null, 0, 0, false);
+  /** As visitas já feitas a este espaço por esta rota; null se alguma foi melhor em tudo que esta. */
+  const melhor = (r, n, turno, risco) => { let q = vistos.get(r.no); if (!q) vistos.set(r.no, q = new Map()); let l = q.get(r.entrou); if (!l) { q.set(r.entrou, l = []); return l; } const resta = r.max - r.f, b = r.burns + r.bonus, net = n?.net ?? 0; for (const o of l) if (o.turno <= turno && o.resta >= resta - EPS && o.risco <= risco + EPS && (o.turno < turno || (o.m === n?.m && o.b >= b && o.burns >= r.burns && o.net >= net && o.pivos >= (r.pivos || 0)))) return null; // só o mesmo motor se compara: outro pode gastar menos
+     return l.length > 24 ? null : l; };
+  const nova = (r, l = melhor(r, r.n, r.turno, r.perigos + r.rad)) => { if (!l) return; const resta = r.max - r.f, risco = r.perigos + r.rad; l.push({ turno: r.turno, resta, b: r.burns + r.bonus, burns: r.burns, risco, m: r.n?.m, net: r.n?.net ?? 0, pivos: r.pivos || 0 }); fila.poe(r.turno * 1e6 - resta * 1e3 + risco * 2500 + r.tam, r); };
+  const inicia = (no, wet, turno, de, perigos, rad, tam, semVela) => { for (const n of ligados(no, wet, semVela)) nova({ ...sai(no, n), n, turno, de, perigos, rad, tam, fly: [], inicio: true, semVela }); };
+  if (agora) nova({ ...agora.e, n: agora.n, turno: 1, de: null, perigos: 0, rad: 0, tam: 0, fly: [], inicio: true }); else inicia(ini.no, ini.wet, comeca, null, 0, 0, 0, false);
   while (fila.n && giros++ < 70000) {
     const r = fila.tira(), no = M.nos[r.no]; if (r.turno > maxTurnos) break;
-    if (!r.inicio && !no.pouso) { if (!out.has(r.no)) { out.set(r.no, r); if (r.no === alvo) break; } inicia(r.no, wetDe(r.n, r), r.turno + 1, r, r.perigos, r.tam, r.semVela || r.semMotor); if (no.site) continue; }
-    for (const v of M.viz[r.no]) { const d = M.nos[v.para]; if (seguro && d.perigo) continue; const a = avalia(M, r.n, r, v, R); if (!a.pode) continue; const s = anda(M, r.n, r, v, a); if (d.flyby && r.fly.includes(v.para)) s.bonus = r.bonus - a.doBonus; nova({ ...s, n: r.n, turno: r.turno, de: r, perigos: r.perigos + a.perigos, tam: r.tam + 1, fly: d.flyby ? [...r.fly, v.para] : r.fly, inicio: false, semVela: r.semVela || (d.perigo === 'aerobrake') }); }
+    if (!r.inicio && !no.pouso) { if (!out.has(r.no)) { out.set(r.no, r); if (r.no === alvo) break; } inicia(r.no, wetDe(r.n, r), r.turno + 1, r, r.perigos, r.rad, r.tam, r.semVela || r.semMotor); if (no.site) continue; }
+    for (const v of M.viz[r.no]) { const d = M.nos[v.para]; if (seguro && d.perigo) continue; const a = avalia(M, r.n, r, v, R); if (!a.pode) continue; const s = anda(M, r.n, r, v, a); if (d.flyby && r.fly.includes(v.para)) s.bonus = r.bonus - a.doBonus; const perigos = r.perigos + a.perigos, rad = r.rad + a.rad, l = melhor(s, r.n, r.turno, perigos + rad); if (!l) continue; s.n = r.n; s.turno = r.turno; s.de = r; s.perigos = perigos; s.rad = rad; s.tam = r.tam + 1; s.fly = d.flyby ? [...r.fly, v.para] : r.fly; s.inicio = false; s.semVela = r.semVela || (d.perigo === 'aerobrake' && !R.paraquedas); nova(s, l); }
   }
-  const monta = r => ({ turnos: r.turno, perigos: r.perigos, wet: wetDe(r.n, r), passos: caminho(r).filter(x => !x.inicio).map(x => ({ no: x.no, rota: x.entrou, turno: x.turno, m: x.n.m })) });
-  return { giros, tem: no => out.has(no), para: no => out.has(no) ? monta(out.get(no)) : null, resumo: no => { const r = out.get(no); return r && { turnos: r.turno, perigos: r.perigos, wet: wetDe(r.n, r) }; }, todos: () => [...out.keys()] };
+  const monta = r => ({ turnos: r.turno, perigos: r.perigos, rad: r.rad, wet: wetDe(r.n, r), passos: caminho(r).filter(x => !x.inicio).map(x => ({ no: x.no, rota: x.entrou, turno: x.turno, m: x.n.m })) });
+  return { giros, tem: no => out.has(no), para: no => out.has(no) ? monta(out.get(no)) : null, resumo: no => { const r = out.get(no); return r && { turnos: r.turno, perigos: r.perigos, rad: r.rad, wet: wetDe(r.n, r) }; }, todos: () => [...out.keys()] };
 }

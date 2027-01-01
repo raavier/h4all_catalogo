@@ -2,18 +2,17 @@
 import { ZONAS } from './mapa.js';
 import { U, abastece, passos } from './regua.js';
 import { viagens, plural } from './voo.js';
-import { PILHAS } from './campanha.js';
+import { conselhoCore } from './guia-core.js';
 
 const face = (P, id) => P.carta.get(id), tipo = (P, id) => face(P, id).tipo, AFETA = ['thruster', 'robonaut', 'refinery'];
-const motoresDe = l => l.flatMap(f => f.tri ? [0, 1].filter(a => !a || f.tri.ab).map(ab => ({ id: f.id, nome: f.nome, tri: f.tri, vela: f.vela, ab })) : []);
 /** As viagens de um navio imaginário que sai de LEO com `t` tanques. */
-export function voaria(P, faces, t, x = {}) { const seco = Math.max(1, faces.reduce((a, f) => a + f.massa, 0)) * U; return viagens(P.M, motoresDe(faces), { no: P.M.leo, wet: abastece(seco, t).wet, seco, cor: 'agua' }, P.ctx, P.regras, { maxTurnos: 7, ...x }); }
+export function voaria(P, faces, t, x = {}) { const seco = Math.max(1, faces.reduce((a, f) => a + f.massa, 0)) * U, im = P.imagina(faces); return viagens(P.M, im.motores, { no: P.M.leo, wet: abastece(seco, t).wet, seco, cor: 'agua' }, P.ctx, im.regras, { maxTurnos: 7, ...x }); }
 /** Quantos tanques levar até `no`: uma linha por carga que melhora a anterior. */
 export function cargas(P, faces, no, max = 24, prazo = 2500) { const fim = performance.now() + prazo, l = [], seco = Math.max(1, faces.reduce((a, f) => a + f.massa, 0)); for (let t = 0; t <= Math.min(max, 32 - seco); t += t < 8 ? 1 : 2) { if (performance.now() > fim) break; const r = voaria(P, faces, t, { alvo: no }).para(no); if (r && (!l.length || r.turnos < l.at(-1).turnos || r.perigos < l.at(-1).perigos)) l.push({ t, ...r }); } return l; }
-const melhorIsru = (P, faces) => Math.min(9, ...faces.filter(f => f.plat).map(f => f.plat.isru));
 /** O valor de um site para quem chega com estas cartas, e as razões. */
 export function valor(P, no, faces) {
-  const s = P.M.nos[no].site, z = P.M.nos[no].z, isru = melhorIsru(P, faces), ag = P.agua(no), tem = t => faces.some(f => f.tipo === t), crew = faces.some(f => f.humano), pq = []; let v = 0;
+  if (P.config.jogo === 'core') return valorCore(P, no, faces);
+  const s = P.M.nos[no].site, z = P.M.nos[no].z, isru = P.isruDe(faces), ag = P.agua(no), tem = t => faces.some(f => f.tipo === t), crew = faces.some(f => f.humano), pq = []; let v = 0;
   if (crew && P.glorias.has(z) && P.gloriaNaCrew === undefined) { v += P.dados.rfg.glorias[z]; pq.push(`tem a glória de ${ZONAS[z]}`); }
   if (P.claims.has(no) ? !P.fabricas.has(no) : !P.busted.has(no) && isru <= ag) {
     const p = P.claims.has(no) ? 1 : Math.min(1, s.tam / 6), vale = 1 + [8, 5, 4][[...P.fabricas.keys()].filter(n => P.M.nos[n].site.tipo === s.tipo).length] || 5;
@@ -22,7 +21,17 @@ export function valor(P, no, faces) {
   if (isru <= ag) pq.push(`dá para reabastecer: ${plural(1 + ag - isru, 'tanque', 'tanques')} por ano`); else if (v) { v -= 1.5; pq.push('sem reabastecer lá: leve a água da volta'); }
   return { v, pq };
 }
-const nota = (x, r) => x.v - r.turnos * .55 - r.perigos * 1.3;
+/** O mesmo para o Core: fábrica com Claim, mais a colônia e a glória que a Crew deixa ali. */
+function valorCore(P, no, faces) {
+  const s = P.M.nos[no].site, z = P.M.nos[no].z, isru = P.isruDe(faces), ag = P.agua(no), tem = t => faces.some(f => f.tipo === t), crew = faces.some(f => f.humano), pq = []; let v = 0; if (s.nome === 'Kreutz Sungrazer') return { v: 0, pq };
+  if (crew && P.glorias.has(z) && P.gloriaNaCrew === undefined) { v += 1; pq.push(`a glória de ${ZONAS[z]}: 1 VP, ou ${P.dados.rfg.glorias[z]} se voltar a LEO`); }
+  if (P.claims.has(no) ? !P.fabricas.has(no) : !P.busted.has(no) && isru <= ag) {
+    const p = P.claims.has(no) ? 1 : P.chance(no, no).certo ? 1 : Math.min(1, s.tam / 6), n = [...P.fabricas.keys()].filter(x => P.M.nos[x].site.tipo === s.tipo).length, col = crew ? 1 + (s.sub ? 2 : 0) + (s.bio ? 1 : 0) : 0, vale = 1 + ([8, 5, 4][n] ?? 4);
+    if (tem('robonaut') && tem('refinery')) { v += p * (1 + vale + col); pq.push(`${Math.round(p * 100)}% de chance de Claim; com fábrica${col ? ' e colônia' : ''}, ${1 + vale + col} VP`); } else { v += p; pq.push(`${Math.round(p * 100)}% de chance de Claim: 1 VP`); }
+  }
+  if (isru <= ag) pq.push(`dá para reabastecer: ${plural(1 + ag - isru, 'tanque', 'tanques')} por ano`); return { v, pq };
+}
+const nota = (x, r) => x.v - r.turnos * .55 - (r.perigos + (r.rad || 0)) * 1.3;
 /** Os melhores destinos para um navio que sai de LEO, com o dinheiro que há. */
 export function missoes(P, faces, verba, n = 5) {
   const seco = faces.reduce((a, f) => a + f.massa, 0), m = new Map(); for (const t of [2, 4, 6, 8, 11, 15]) { if (t > verba || seco + t > 32) break; const V = voaria(P, faces, t); for (const no of V.todos()) { if (!P.M.nos[no].site) continue; const x = valor(P, no, faces); if (x.v <= 0) continue; const r = V.resumo(no), q = nota(x, r) - t * .12; if (!m.has(no) || m.get(no).q < q) m.set(no, { no, t, ...r, ...x, q }); } }
@@ -32,6 +41,7 @@ const forca = f => { const t = f.tri, c = t.c[0] / t.c[1]; return Math.min(t.t +
 const nota1 = (P, c) => { const f = c.f; return c.tipo === 'thruster' ? forca(f) : c.tipo === 'robonaut' ? 8 - f.plat.isru * 2 - f.massa : 6 - f.massa; };
 /** O conselho: { i, t, pq } — a opção, o que é e por quê. */
 export function conselho(P) {
+  if (P.config.jogo === 'core') return conselhoCore(P, { voaria, valor, nota });
   const o = P.pedido.opcoes, i = f => o.findIndex(typeof f === 'string' ? x => x.k === f : f), diz = (j, t, ...pq) => j >= 0 ? { i: j, t, pq } : null, f = P.p.foguete, k = P.pedido.k, M = P.M;
   const mem = P._guia ??= {};
   if (k === 'perigo') { const j = i('finao'), carga = f.cartas.length; return j >= 0 && (carga > 1 || P.aquas >= 8) ? diz(j, `Pague o FINAO (${P.finao} Aquas)`, `No dado, 1 em 6 perde o foguete inteiro: ${plural(carga, 'carta', 'cartas')} e anos de viagem.`) : diz(i('rolar'), 'Role o dado', j < 0 ? 'Você não tem Aquas para o FINAO.' : 'Há pouco a perder.'); }
