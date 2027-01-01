@@ -37,6 +37,27 @@ export function oqueFicha(P, tipo, f) {
   return { nome, texto: `**${nome}**: ${TIPO_E[tipo]}. ${uso}`, missao: m ? `Conta para a sua missão **${m.nome}**: você tem ${q.feito} de ${q.n}.${gasta ? ' Se gastar, ela deixa de contar.' : ''}` : null };
 }
 
+/** Os lugares que servem para uma missão: { f, nota } ou, se nenhum lugar a resolve, { motivo }. Usa só o que já se sabe: a ficha fechada continua fechada. */
+export function lugaresDaMissao(P, m) {
+  const r = m.regra, nos = P.M.nos, q = P.progresso(m), site = no => nos[no].site, ficha = no => P.fichasMapa.has(no), sites = r.sites?.map(s => P.M.porNome.get(s)), f = (f, nota) => ({ f, nota });
+  if (m.feita || q.ok) return { f: () => false, motivo: m.feita ? 'ela já está cumprida.' : 'ela já vale, se nada mudar até o fim.' };
+  switch (r.k) {
+    case 'ficha': return f(no => sites.includes(no) && ficha(no));
+    case 'sinodico': return f(no => !!site(no)?.sinodico && ficha(no));
+    case 'zona': return f(no => !!site(no) && r.zonas.includes(nos[no].z) && ficha(no));
+    case 'tipo': { const l = Object.keys(P.dados.sd.fichas).map(e => [e, chances(P.dados.sd, e).l.find(x => x.tipo === r.tipo)?.pct ?? 0]).filter(x => x[1]).sort((a, b) => b[1] - a[1]); return f(no => ficha(no) && l.some(x => x[0] === site(no).tipo), `A ficha está fechada. A chance de ser ${TIPOS[r.tipo]} depende da letra: ${l.map(x => `**${x[0]}** ${x[1]}%`).join(', ')}.`); }
+    case 'total': return f(no => ficha(no), 'Qualquer ficha serve.');
+    case 'espectros': { const falta = Object.keys(P.dados.sd.fichas).filter(e => !P.fichas.some(x => x.esp === e)); return f(no => ficha(no) && falta.includes(site(no).tipo), `Faltam as letras **${falta.join(', ')}**.`); }
+    case 'dano': return f(no => !!nos[no].perigo, 'São os espaços de perigo: o dano vem de um dado 1.');
+    case 'chegar': return f(no => sites.includes(no));
+    case 'isru': case 'passos': return f(no => site(no)?.agua > 0, 'São os sites com gotas, onde dá para abastecer.');
+    case 'flyby': case 'flybyficha': { const [z, nome] = { jupiter: [5, 'Jupiter'], saturno: [6, 'Saturn'] }[r.planeta]; return f(no => !!nos[no].flyby && nos[no].z === z && P.M.nome(no).includes(nome)); }
+    case 'saida': return f(no => nos[no].nome === 'Jupiter-Sol-Jupiter Exit');
+    case 'oberth': return f(no => nos[no].flyby === 'thrust');
+    default: return { f: () => false, motivo: 'ela não depende do lugar.' };
+  }
+}
+
 /** A rota passo a passo, com o porquê de cada custo. Trechos sem custo seguidos viram uma linha só. */
 export function passoAPasso(P, passos) {
   const M = P.M, l = []; let e = P.estado, livres = 0; const solta = () => { if (livres) l.push({ t: `Desliza por ${esp(livres)}, de graça.`, c: 0 }); livres = 0; };

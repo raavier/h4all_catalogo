@@ -10,6 +10,7 @@ import { alcance, viagens, BURNS } from '../motor/viagem.js';
 import { destinos } from '../motor/dica.js';
 import { CASAS, escreve } from '../motor/regua.js';
 import { salva } from '../partidas.js';
+import { atualizaBusca } from './busca.js';
 
 let D, P, reg, mapa, sel = null, rotaN = 0, alvo = null, grupos = [], A = null, V = null, ocupado = false, dicas = null;
 const op = k => P.pedido?.opcoes.findIndex(o => o.k === k) ?? -1;
@@ -17,7 +18,7 @@ const podeMover = () => !P.fim && (P.pedido.k === 'mover' || (P.pedido.k === 'tu
 
 // ---------- abrir, guardar, responder ----------
 export function abre(r, nova) {
-  D = Q.D; P = new Diamonds(D, r.config, r.respostas); reg = r; sel = alvo = dicas = null; grupos = []; ocupado = false; mapa = abreMapa({ get P() { return P; }, toque, paira, perto, pinta: pintaMapa });
+  D = Q.D; P = new Diamonds(D, r.config, r.respostas); reg = r; sel = alvo = dicas = null; grupos = []; ocupado = false; mapa = abreMapa({ get P() { return P; }, toque, paira, perto, pinta: pintaMapa, busca });
   renova(); mapa.enquadra(perto(), { ja: true }); if (nova) { grava(); abertura(); } else if (P.fim) fim();
 }
 function grava() { const p = P.fim && { total: P.fim.total, nivel: P.fim.nivel.nome, voltou: P.fim.voltou }; salva({ ...reg, respostas: [...P.respostas], resumo: `turno ${P.turno}, ${conta(P.fichas.length, 'ficha', 'fichas')}, ${P.nome(P.no)}`, fim: p || null }); }
@@ -38,7 +39,7 @@ async function segue(passos) {
 
 // ---------- o que aparece ----------
 function renova() {
-  const e = P.fim ? null : P.estado; A = podeMover() ? alcancaEste(e) : null; V = P.fim ? null : viagens(P.M, P.nave, e, { volta: P.podeVoltar, podeMover: podeMover() }); rotaN = 0; topo(); painel(); pintaMapa();
+  const e = P.fim ? null : P.estado; A = podeMover() ? alcancaEste(e) : null; V = P.fim ? null : viagens(P.M, P.nave, e, { volta: P.podeVoltar, podeMover: podeMover() }); rotaN = 0; topo(); painel(); pintaMapa(); atualizaBusca();
 }
 /** O alcance, com a vela de emergência incluída: ela leva a qualquer vizinho. */
 function alcancaEste(e) { const a = alcance(P.M, P.nave, e, { volta: P.podeVoltar }), em = P.pedido.opcoes.filter(o => o.emerg); if (em.length && P.foguete) a.clear(); for (const o of em) if (!a.has(o.para)) a.set(o.para, [{ gastos: 0, bonus: 0, perigos: P.M.nos[o.para].perigo ? 1 : 0, wet: P.wet, emerg: true, passos: [{ no: o.para, rota: o.rota }] }]); return a; }
@@ -119,6 +120,15 @@ function escolhe(no) { sel = no; rotaN = 0; painel(); pintaMapa(); const r = A?.
 function toque(no) {
   if (!P || ocupado) return; if (P.pedido?.k === 'scanner') { const i = P.pedido.opcoes.findIndex(o => o.no === no); if (i >= 0) acao(i); return; } if (P.pedido?.k === 'perder' || P.fim) return;
   if (no == null) { if (sel != null) { sel = null; painel(); pintaMapa(); } return; } escolhe(no);
+}
+/** O que a busca e os filtros podem saber. Nada do que está fechado: nem o tipo, nem o VP, nem a água de uma ficha. */
+function busca() {
+  const M = P.M, site = no => M.nos[no].site; let vs = null;
+  return { de: P.no, A, agua: no => site(no)?.agua ?? 0, semMover: P.fim ? 'a partida acabou.' : podeMover() ? null : P.moveu ? 'você já se moveu neste turno.' : 'termine antes a escolha em andamento.', semRota: P.fim ? 'a partida acabou.' : null,
+    rota: no => A?.has(no) ? { turnos: 1 } : V?.resumo(no), seguro: no => (vs ??= viagens(M, P.nave, P.estado, { volta: P.podeVoltar, podeMover: podeMover(), seguro: true })).tem(no),
+    extra: no => site(no) ? P.fichasMapa.has(no) ? 'tem ficha' : 'sem ficha' : null, tem: [{ k: 'ficha', t: 'ainda têm ficha', curto: 'com ficha', f: no => P.fichasMapa.has(no) }],
+    missao: P.missoes.map(m => { const q = T.lugaresDaMissao(P, m); return { k: 'missao:' + m.id, t: m.nome, curto: `missão ${m.nome}`, fora: true, f: q.f, nota: q.nota, motivo: q.motivo }; }), tracos: [{ k: 'sinodico', t: 'cometa sinódico', f: no => !!site(no)?.sinodico }],
+    mostra: no => { if (ocupado || P.fim || ['scanner', 'perder'].includes(P.pedido.k)) return false; escolhe(no); return true; } };
 }
 function paira(no, e) {
   if (no == null || !P) return balao(e); const r = A?.get(no)?.[0], v = r ? null : V?.resumo(no), site = P.M.nos[no].site;

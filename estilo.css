@@ -56,3 +56,11 @@ th{text-align:left;font-weight:400;color:var(--fraco);font-size:.85rem}.tq td,.t
 #menu{position:relative}body[data-nuvem=aparelho] #menu::after{content:'';position:absolute;top:5px;right:5px;width:10px;height:10px;border-radius:50%;background:#ff9d42;box-shadow:0 0 0 2px #0b0d1c}
 .id{font-family:ui-monospace,monospace;user-select:all;letter-spacing:.04em}
 section.tipo{margin-top:10px;border-left:3px solid var(--linha);padding-left:12px}section.tipo .certa{color:var(--verde)}
+/* procurar no mapa: a lupa, o nome em cima do mapa e os filtros no lugar do painel */
+#lupa{display:grid;place-items:center}#lupa[aria-expanded=true]{border-color:var(--ciano);color:var(--ciano)}
+#busca{position:absolute;z-index:3;left:8px;right:60px;top:8px;max-width:520px;max-height:calc(100% - 16px);display:flex;flex-direction:column;background:rgba(20,24,51,.97);border:1px solid var(--ciano);border-radius:12px;padding:4px 4px 4px 8px}#busca .linha{margin:0;align-items:center}#busca input{flex:1;min-width:0;height:42px;padding:0 10px;border-radius:8px;border:1px solid var(--linha);background:var(--fundo)}#nomes{overflow:auto;padding:0 4px 6px 0}
+#filtroLigado{position:absolute;z-index:2;left:8px;right:60px;bottom:36px;max-width:max-content;display:flex;background:#ffe14d;color:#1a1430;border-radius:10px;overflow:hidden}#filtroLigado button{background:none;border:0;border-radius:0}#filtroLigado .cresce{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#filtros{flex:1;min-height:0;overflow:auto;padding:0 14px 16px}#painel.buscando #corpo{display:none}#filtros section{margin-top:12px}.conta{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;min-height:54px;background:var(--casca);border-bottom:1px solid var(--linha);font-size:1.05rem}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chip{min-width:46px;text-align:center;border-radius:22px;padding:.4em .9em}.chip[aria-pressed=true]{background:#ffe14d;border-color:#ffe14d;color:#1a1430;font-weight:700}
+@media(max-height:700px){#cam{gap:3px}#cam button{min-height:40px}}
+@media(max-height:600px) and (orientation:portrait),(max-height:350px){#cam{grid-template-columns:44px 44px}#aviso,#busca,#filtroLigado{right:110px}}

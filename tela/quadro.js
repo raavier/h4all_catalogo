@@ -4,13 +4,15 @@ import { $, el, poe, par, rico, janela } from './util.js';
 import { MapaTela } from './mapa.js';
 import { novidades, guardada } from './inicio.js';
 import { envia } from '../partidas.js';
+import { montaBusca, trocaJogo, tocaMapa, fechaBusca } from './busca.js';
 
-/** D: os dados; mapa: o canvas; tela: o jogo aberto, com { P, toque, paira, perto, pinta }; inicio: volta à tela inicial; id: o da partida aberta. */
+/** D: os dados; mapa: o canvas; tela: o jogo aberto, com { P, toque, paira, perto, pinta, busca }; inicio: volta à tela inicial; id: o da partida aberta. */
 export const Q = { D: null, mapa: null, tela: null, inicio: null, id: null, verAlcance: true };
 export function mostra(qual) { for (const id of ['carga', 'vInicio', 'vJogo']) $('#' + id).hidden = id !== qual; if (qual !== 'vJogo') { $('#flutua').hidden = true; Q.tela = null; } }
 export function abreMapa(tela) {
   Q.tela = tela; mostra('vJogo'); aviso(null);
-  if (!Q.mapa) { Q.mapa = new MapaTela($('#mapa'), tela.P.M, Q.D.mapa.img, urlImagem, { toque: n => Q.tela?.toque(n), paira: (n, e) => Q.tela?.paira(n, e) }); globalThis.__jogo = { get P() { return Q.tela?.P; }, mapa: Q.mapa, toque: n => Q.tela.toque(n) }; } else Q.mapa.mede();
+  if (!Q.mapa) { Q.mapa = new MapaTela($('#mapa'), tela.P.M, Q.D.mapa.img, urlImagem, { toque: n => { if (Q.tela) tocaMapa(n); }, paira: (n, e) => Q.tela?.paira(n, e) }); globalThis.__jogo = { get P() { return Q.tela?.P; }, mapa: Q.mapa, toque: n => tocaMapa(n) }; } else Q.mapa.mede();
+  trocaJogo();
   return Q.mapa;
 }
 export const calmo = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -31,7 +33,8 @@ export function garante(nos, b = 10) { const m = Q.mapa; if (nos.some(n => { con
 /** O balão do mouse. */
 export function balao(e, ...f) { const b = $('#flutua'); if (!f.length) { b.hidden = true; return; } poe(b, f); b.hidden = false; const r = b.getBoundingClientRect(); b.style.left = Math.min(innerWidth - r.width - 8, e.clientX + 16) + 'px'; b.style.top = (e.clientY + r.height + 24 > innerHeight ? e.clientY - r.height - 14 : e.clientY + 18) + 'px'; }
 export function camera() {
+  montaBusca();
   $('#cam').onclick = e => { const c = e.target.closest('[data-c]')?.dataset.c, m = Q.mapa; if (c === 'mais') m.zoom(1.6); if (c === 'menos') m.zoom(1 / 1.6); if (c === 'nave') m.enquadra(Q.tela.perto()); if (c === 'tudo') m.voa({ x: Q.D.mapa.img.w / 2, y: Q.D.mapa.img.h / 2, s: m.minimo }); if (c === 'alcance') { Q.verAlcance = !Q.verAlcance; e.target.closest('button').setAttribute('aria-pressed', Q.verAlcance); Q.tela.pinta(); } };
   $('#dlg').onclick = e => { if (e.target === $('#dlg')) $('#dlg').close(); };
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && Q.tela && !$('#dlg').open) Q.tela.toque(null); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && Q.tela && !$('#dlg').open && !fechaBusca()) tocaMapa(null); });
 }

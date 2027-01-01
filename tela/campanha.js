@@ -18,6 +18,7 @@ import { CASAS, escreve, classe, abastece, alivia, passos as contaPassos, U } fr
 import { ZONAS } from '../motor/mapa.js';
 import { conselho, missoes, cargas, valor as valorDe } from '../motor/guia.js';
 import { salva } from '../partidas.js';
+import { atualizaBusca } from './busca.js';
 
 let P, reg, mapa, sel = null, rotaN = 0, alvo = null, grupos = [], A = null, Vc = null, aba = 'ano', dica = null, resto = null, ocupado = false, qtd = {};
 const ops = f => P.pedido.opcoes.map((o, i) => ({ o, i })).filter(({ o }) => typeof f === 'string' ? o.k === f : f(o)), nao = k => P.pedido.nao?.filter(o => o.k === k) ?? [];
@@ -29,7 +30,7 @@ const noBanco = () => P.home ? 'no Home Bernal' : 'em LEO', doBanco = () => P.ho
 
 // ---------- abrir, guardar, responder ----------
 export function abre(r, nova) {
-  P = r.config.jogo === 'core' ? criaCore(Q.D, r.config, r.respostas) : new Campanha(Q.D, r.config, r.respostas); reg = r; sel = alvo = dica = resto = null; aba = 'ano'; grupos = []; qtd = {}; ocupado = false; mapa = abreMapa({ get P() { return P; }, toque, paira, perto, pinta });
+  P = r.config.jogo === 'core' ? criaCore(Q.D, r.config, r.respostas) : new Campanha(Q.D, r.config, r.respostas); reg = r; sel = alvo = dica = resto = null; aba = 'ano'; grupos = []; qtd = {}; ocupado = false; mapa = abreMapa({ get P() { return P; }, toque, paira, perto, pinta, busca });
   renova(); mapa.enquadra(perto(), { ja: true }); if (nova) { grava(); abertura(); } else if (P.fim) fim();
 }
 function grava() { const f = P.fim; salva({ ...reg, respostas: [...P.respostas], resumo: `ano ${P.ano} de ${P.cen.max}, ${P.placar().total} VP, ${P.p.foguete ? `foguete em ${P.nome(P.p.foguete.no)}` : 'sem foguete'}`, fim: f ? { total: f.total, nivel: f.nivel.nome } : null }); }
@@ -59,7 +60,7 @@ function alcanca() {
 }
 /** As viagens de vários anos: caras, por isso só quando alguém pergunta. */
 function V() { if (!P.naveP || P.fim || P.travaMovimento()) return null; const k = P.respostas.length; if (Vc?.k !== k || Vc.P !== P) Vc = { k, P, v: viagens(P.M, P.motoresNave(), P.ligavelNave, P.ctx, P.regras, { maxTurnos: P.deTanque ? 8 : 16, agora: P.mov ? P.estado() : null, comeca: P.naveMoveu ? 2 : 1 }) }; return Vc.v; }
-function renova() { A = P.fim ? null : alcanca(); rotaN = 0; topo(); painel(); pinta(); }
+function renova() { A = P.fim ? null : alcanca(); rotaN = 0; topo(); painel(); pinta(); atualizaBusca(); }
 function pinta() {
   const c = { nave: naveCena(), sel, alvo, rotas: [], marcas: marcas() }; if (A?.size && Q.verAlcance) c.alcance = [...A].map(([no, l]) => [no, l[0]]);
   const r = sel != null && A?.get(sel)?.[rotaN], t = sel ?? alvo; if (r) c.rotas = [{ de: P.no, passos: r.passos }]; else if (t != null) { const v = V()?.para(t); if (v) c.rotas = [{ de: P.no, passos: v.passos.map(p => ({ ...p, turno: p.turno + P.ano - 1 })) }]; }
@@ -186,6 +187,19 @@ function telaPerigo() {
 // ---------- um lugar do mapa ----------
 function escolhe(no) { sel = no; rotaN = 0; painel(); pinta(); const r = A?.get(no)?.[0], v = !r && V()?.para(no); garante(r ? [P.no, ...r.passos.map(p => p.no)] : v ? [P.no, ...v.passos.map(p => p.no)] : [no]); }
 function toque(no) { if (!P || ocupado || P.fim) return; if (P.pedido.k === 'alvos') { const i = P.pedido.opcoes.findIndex(o => o.no === no); if (i >= 0) acao(i); return; } if (!['turno', 'mover'].includes(P.pedido.k)) return; if (no == null) { if (sel != null) { sel = null; painel(); pinta(); } return; } escolhe(no); }
+/** O que a busca e os filtros podem saber deste jogo. */
+function busca() {
+  const site = no => P.M.nos[no].site, trava = !P.naveP ? 'você ainda não tem um foguete no mapa.' : P.fim ? 'a partida acabou.' : !P.mov && P.travaMovimento()?.[0], marca = new Map(marcas());
+  const so = (k, t, curto, f) => P.M.nos.some(n => f(n.id)) ? [{ k, t, curto, f }] : [], tr = (k, t) => ({ k, t, f: no => !!site(no)?.[k] });
+  return { ano: true, de: P.naveP ? P.no : null, A, agua: no => site(no) ? P.agua(no) : 0, semMover: trava || (podeMover() ? null : P.naveMoveu ? 'a nave já se moveu neste ano.' : 'termine antes a escolha em andamento.'), semRota: trava || null,
+    rota: no => A?.has(no) ? { turnos: 1 } : V()?.resumo(no), seguro: no => !seguras().resumo(no)?.perigos && seguras().tem(no), extra: no => P.fabricas.has(no) ? 'sua fábrica' : P.claims.has(no) ? 'sua Claim' : P.busted.has(no) ? 'Busted' : null,
+    tem: [...so('claim', 'têm Claim minha', 'minhas Claims', no => P.claims.has(no)), ...so('fabrica', 'têm fábrica minha', 'minhas fábricas', no => P.fabricas.has(no)), ...so('busted', 'estão Busted', 'Busted', no => P.busted.has(no)), ...so('contrato', 'servem ao contrato', 'contrato', no => !!marca.get(no)?.contrato).map(o => ({ ...o, fora: true }))],
+    tracos: [tr('sinodico', 'cometa sinódico'), tr('atm', 'atmosfera'), tr('push', 'push'), ...(P.config.modulos?.length ? [tr('bio', 'astrobiologia'), tr('sub', 'submarino')] : [])],
+    mostra: no => { if (ocupado || P.fim || !['turno', 'mover'].includes(P.pedido.k)) return false; escolhe(no); return true; } };
+}
+/** As viagens que não passam por nenhum perigo. Também são caras: só com o filtro ligado, e uma vez por jogada. */
+let Vs = null;
+function seguras() { const k = P.respostas.length; if (Vs?.k !== k || Vs.P !== P) Vs = { k, P, v: viagens(P.M, P.motoresNave(), P.ligavelNave, P.ctx, P.regras, { maxTurnos: P.deTanque ? 8 : 16, agora: P.mov ? P.estado() : null, comeca: P.naveMoveu ? 2 : 1, seguro: true }) }; return Vs.v; }
 function paira(no, e) { if (no == null || !P) return balao(e); const r = A?.get(no)?.[0], s = P.M.nos[no].site; balao(e, el('b', {}, P.nome(no)), s ? ` · ${s.tam}${s.tipo}, ${conta(s.agua, 'gota', 'gotas')}` : '', el('br'), P.naveP && no === P.no ? `${P.naveNome[0].toUpperCase()}${P.naveNome.slice(1)} está aqui` : r ? `${T.resumoRota(P, r)}` : 'Não chega neste ano', el('br'), el('small', {}, 'Clique para ver por quê')); }
 function cartao(no) {
   const M = P.M, n = M.nos[no], s = n.site, rs = A?.get(no), aqui = P.aqui(no);
