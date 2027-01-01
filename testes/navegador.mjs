@@ -40,15 +40,31 @@ async function joga(p, nome, { modo, nave, ritmo }, max = 260) {
   assert(await le(p, () => !!__jogo.P.fim), nome + ': não acabou'); await limpo(p, nome + ' fim'); await foto(p, nome + '_fim'); return le(p, () => [__jogo.P.fim.total, __jogo.P.turno]);
 }
 /** A campanha, só com cliques: pede o conselho e faz. Para no fim ou quando `ate` disser. */
-async function campanha(p, nome, { cenario, crew }, ate = () => false, max = 420) {
-  await p.click('[data-op=rfg]'); await p.click(`[data-op=${cenario}]`); await p.click(`[data-op=${crew}]`); await limpo(p, nome + ' início'); await foto(p, nome + '_inicio'); await p.click('#comecar'); await limpo(p, nome + ' abertura'); await foto(p, nome + '_abertura'); await p.click('#dlg .pri'); const vistos = new Set(); let n = 0;
+async function campanha(p, nome, { jogo = 'rfg', cenario, crew }, ate = () => false, max = 420) {
+  await p.click(`[data-op=${jogo}]`); await p.click(`[data-op=${cenario}]`); await p.click(`[data-op=${crew}]`); await limpo(p, nome + ' início'); await foto(p, nome + '_inicio'); await p.click('#comecar'); await limpo(p, nome + ' abertura'); await foto(p, nome + '_abertura'); await p.click('#dlg .pri'); const vistos = new Set(); let n = 0;
   while (n++ < max && !await le(p, () => !!__jogo.P.fim) && !await le(p, ate)) {
     if (await p.$('#dlg[open]')) { await p.click('#dlg .pri'); continue; } await limpo(p, `${nome} ${n}`); const k = await le(p, () => `${__jogo.P.pedido.k}${document.querySelector('[aria-selected=true]')?.dataset.aba ?? ''}`);
     await p.click('#dica'); await p.waitForSelector('#conselho', { timeout: 15000 }); const f = await le(p, () => __jogo.P.pedido.k); if (!vistos.has(f) || n % 40 === 0) { vistos.add(f); await foto(p, `${nome}_${n}_${f}`); } const q = await le(p, () => __jogo.P.respostas.length); await p.click('#faz'); await p.waitForFunction(q => __jogo.P.respostas.length !== q || document.querySelector('#dlg[open]'), q);
   }
   await limpo(p, nome + ' fim'); return le(p, () => [__jogo.P.placar().total, __jogo.P.ano]);
 }
+const semente = (p, n) => p.addInitScript(n => { crypto.getRandomValues = a => { a.fill(n); return a; }; }, n);
+/** Toca em todos os lugares do mapa e junta os textos estranhos. */
+const todos = p => le(p, () => { const r = []; for (const n of __jogo.P.M.nos) { __jogo.toque(n.id); const t = document.querySelector('#corpo').textContent; if (/undefined|NaN|\[object|null/.test(t) || t.length < 60) r.push([n.id, t.slice(0, 160)]); } return r.slice(0, 5); });
 const PARTES = {
+  async core_cel() { // o CEO Solitaire no celular, até uma fábrica ou o fim
+    const p = await abre(390, 844, true); await semente(p, 315); await entra(p); const r = await campanha(p, 'core_cel', { jogo: 'core', cenario: 'ceo', crew: 'CQ042f' }, () => __jogo.P.fabricas.size > 0 && __jogo.P.pedido.k === 'turno'); await foto(p, 'core_cel_depois'); console.log('core_cel', ...r, [...await le(p, () => [__jogo.P.fabricas.size])]);
+  },
+  async core_pc() { // montar, ver cada aba e cada janela, voar
+    const p = await abre(1280, 800); await semente(p, 315); await entra(p); await campanha(p, 'core_pc', { jogo: 'core', cenario: 'ceo', crew: 'CQ042f' }, () => __jogo.P.ano >= 6 && __jogo.P.pedido.k === 'turno'); if (await p.$('#dlg[open]')) await p.keyboard.press('Escape');
+    for (const a of ['ano', 'cartas', 'carga']) { await p.click(`[data-aba=${a}]`); await limpo(p, a); await foto(p, 'core_pc_aba_' + a); } await p.click('[data-aba=cartas]'); await p.click('.vista'); await limpo(p, 'carta'); await foto(p, 'core_pc_carta'); await p.keyboard.press('Escape');
+    for (const k of ['ano', 'aqua', 'vp']) { await p.click(`[data-pil=${k}]`); await limpo(p, k); await foto(p, 'core_pc_' + k); await p.keyboard.press('Escape'); } assert.deepEqual(await todos(p), []); await p.click('.cab .x');
+  },
+  async core_voo() { // com o foguete no espaço: as rotas, os cinturões e o motor com suportes
+    const p = await abre(1280, 800); await semente(p, 315); await entra(p); const r = await campanha(p, 'core_voo', { jogo: 'core', cenario: 'altruismo', crew: 'CQ042f' }, () => __jogo.P.p.foguete?.cartas.length > 2 && __jogo.P.passosTanque > 3 && __jogo.P.pedido.k === 'turno'); if (await p.$('#dlg[open]')) await p.keyboard.press('Escape');
+    await p.click('[data-aba=carga]'); await limpo(p, 'carga'); await foto(p, 'core_voo_carga'); await p.click('[data-pil=thrust]'); await limpo(p, 'thrust'); await foto(p, 'core_voo_thrust'); await p.keyboard.press('Escape'); assert.deepEqual(await todos(p), []);
+    const c = await le(p, () => __jogo.P.M.nos.find(n => n.t === 'radhaz' && n.z === 2).id); await le(p, n => __jogo.toque(n), c); await p.$$eval('details', l => l.forEach(d => { d.open = true; })); await foto(p, 'core_voo_cinto'); console.log('core_voo', ...r);
+  },
   async marte() { const p = await abre(390, 844, true); await entra(p); const r = await campanha(p, 'cel_marte', { cenario: 'marte', crew: 'CQ042f' }); assert(await le(p, () => !!__jogo.P.fim), 'não acabou'); await foto(p, 'cel_marte_fim'); console.log('marte', r); await p.reload(); await p.waitForSelector('#vInicio:not([hidden])'); await p.click('.linha .jogo'); assert.equal(await le(p, () => __jogo.P.fim.total), r[0]); },
   async campanha_pc() { // até o foguete em voo; depois, mexe em tudo
     const p = await abre(1280, 800); await entra(p); await campanha(p, 'pc_feliz', { cenario: 'felicidade', crew: 'CQ038f' }, () => __jogo.P.p.foguete && __jogo.P.no !== __jogo.P.M.leo && __jogo.P.pedido.k === 'turno'); if (await p.$('#dlg[open]')) await p.keyboard.press('Escape');

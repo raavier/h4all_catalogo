@@ -3,10 +3,13 @@ import { ZONAS } from '../motor/mapa.js';
 import { avalia, anda, alcance, sai, liga, wetDe, num, plural, BURN } from '../motor/voo.js';
 import { escreve, passos as conta, U } from '../motor/regua.js';
 const sinal = n => n > 0 ? `+${num(n)}` : n < 0 ? `−${num(-n)}` : '+0', passosTxt = n => plural(n, 'passo', 'passos');
-export const PLAT = { missil: 'míssil', raio: 'raygun', buggy: 'buggy' }, TIPO = { thruster: 'Thruster', robonaut: 'Robonaut', refinery: 'Refinery', crew: 'Crew' };
+import * as K from './core.js';
+const core = P => P.config.jogo === 'core';
+export const ajuda = (P, t) => (core(P) ? K.AJUDA : AJUDA).find(x => x[0] === t)[1];
+export const PLAT = { missil: 'míssil', raio: 'raygun', buggy: 'buggy' }, TIPO = { thruster: 'Thruster', robonaut: 'Robonaut', refinery: 'Refinery', reactor: 'Reator', generator: 'Gerador', radiator: 'Radiador', crew: 'Crew' };
 export const LETRAS = { C: 'carbonáceo', S: 'rochoso', M: 'metálico', V: 'basáltico', D: 'gelo e poeira escura', H: 'hidrogênio e hélio' };
 
-export function oque(P, no) {
+export function oque(P, no, net = P.mov?.n.net ?? P.ligado()?.net ?? 0) {
   const M = P.M, n = M.nos[no], p = n.perigo ? ` ${n.perigo === 'aerobrake' ? 'O paraquedas' : 'A caveira'} é um perigo: role 1 dado, e com 1 o foguete se perde; ou pague ${P.finao} Aquas de FINAO (H7).` : '';
   if (n.site) return `Um **Site**: lugar de pouso. Para pousar ou decolar, o net thrust tem de ser **maior** que o tamanho, ${n.site.tam} (H6a). Pousar encerra o movimento.`;
   if (n.rotulo === 'LEO') return '**LEO**, a órbita baixa da Terra. Aqui chegam as cartas do Boost, e aqui ficam as suas Aquas.';
@@ -17,7 +20,7 @@ export function oque(P, no) {
   if (n.perigo === 'aerobrake') return 'Um **Aerobrake**: frear na atmosfera, de graça. As linhas pontilhadas só andam no sentido da seta, e por elas se pousa sem depender do net thrust. Solar sails queimam aqui.' + p;
   if (n.t === 'burn') return 'Um **Burn Space**, de cor magenta: entrar custa 1 burn. Depois, você sai para qualquer lado, de graça.' + p;
   if (n.t === 'hohmann') return 'Um **Hohmann**: esquina sem ícone. Passar reto é de graça; virar custa 2 burns (H4c). Quem para aqui sai, no turno seguinte, para qualquer lado sem pagar a virada.';
-  if (n.t === 'radhaz') return 'Um **Radiation Belt**. No Race for Glory ele não faz nada. No Core, ele queima cartas.';
+  if (n.t === 'radhaz') return core(P) ? `Um **Radiation Belt**: partículas presas num campo magnético, que queimam cartas. ${K.cinto(P, net)}` : 'Um **Radiation Belt**. No Race for Glory ele não faz nada. No Core, ele queima cartas.';
   return 'Um **Lagrange**: esquina com ícone redondo. Entrar e virar são de graça.' + p;
 }
 /** A conta do net thrust de um motor ligado, linha por linha. */
@@ -27,16 +30,16 @@ export const nomeMotor = n => n.m.nome + (n.ab ? ' com afterburn' : '');
 export function passoAPasso(P, n, e0, passos) {
   const M = P.M, l = []; let e = e0, livres = 0; const solta = () => { if (livres) l.push({ t: `Desliza por ${plural(livres, 'espaço', 'espaços')}, de graça.` }); livres = 0; };
   for (const p of passos) {
-    const v = M.saida(e.no, p.rota), a = avalia(M, n, e, v, P.regras); if (!a.pode) break; const d = M.nos[p.no], s = anda(M, n, e, v, a), x = [], b = d.flyby && !e.semMotor ? s.bonus - (e.bonus - a.doBonus) : 0;
+    const v = M.saida(e.no, p.rota), a = avalia(M, n, e, v, P.regras); if (!a.pode) break; const d = M.nos[p.no], s = anda(M, n, e, v, a), x = [], b = a.fly || 0;
     if (a.metodo === 'fabrica') x.push('a fábrica dá o empurrão que falta ao motor'); if (a.metodo === 'aviao') x.push(`decola no avião da fábrica, por ${plural(a.agua, 'tanque', 'tanques')} do site`); if (a.metodo === 'aerobrake') x.push('desce planando, sem depender do net thrust');
     if (a.custo.pivo) x.push('vira no Hohmann: 2 burns'); if (a.custo.entra) x.push(d.pouso ? 'lander burn: 1 burn, que não aceita bônus' : 'espaço de burn: 1 burn'); if (a.doBonus) x.push(`${a.doBonus} pago com bônus`); if (a.comb) x.push(`${passosTxt(a.comb)} de combustível`);
-    if (b > 0) x.push(`flyby: +${b} de bônus`); else if (d.flyby) x.push('o bônus daqui já foi usado neste turno'); if (a.perigos) x.push(`perigo: dado ou FINAO de ${P.finao} Aquas`); if (d.site) x.push('pousa'); e = s;
+    if (b > 0) x.push(`flyby: +${b} de bônus`); else if (d.flyby) x.push('o bônus daqui já foi usado neste turno'); if (a.perigos) x.push(`perigo: dado ou FINAO de ${P.finao} Aquas`); if (a.usaPivo) x.push('vira no Hohmann com o Bonus Pivot, de graça'); if (core(P) && d.t === 'radhaz') { const q = K.riscoCintoPct(P, e.semMotor ? 0 : n.net, 1); x.push(q ? `Radiation Belt: ${q}% de perder alguma carta` : 'Radiation Belt, sem risco para este foguete'); } if (d.site) x.push('pousa'); e = s;
     if (!x.length) { livres++; continue; } solta(); l.push({ t: `**${M.nome(p.no)}**: ${x.join('; ')}.`, c: a.custo.total, perigo: a.perigos > 0 });
   }
   solta(); return l;
 }
 export const bonusUsado = (P, r) => { let e = { no: P.no, entrou: P.mov?.e.entrou ?? null }, n = 0; for (const p of r.passos) { const d = P.M.nos[p.no]; n += (P.M.vira(e.no, e.entrou, p.rota) ? 2 : 0) + (d.t === 'burn' ? 1 : 0); e = { no: p.no, entrou: p.rota }; } return Math.max(0, n - r.gastos); };
-export const resumoRota = (P, r) => { const b = bonusUsado(P, r); return [`${r.gastos ? BURN(r.gastos) : b ? '' : 'de graça'}${b ? `${r.gastos ? ' + ' : ''}${b} de bônus` : ''}`, r.f - (r.f0 || 0) > 1e-6 && `${passosTxt(r.f - (r.f0 || 0))} de combustível`, r.perigos ? plural(r.perigos, 'perigo', 'perigos') : 'sem perigo'].filter(Boolean).join(' · '); };
+export const resumoRota = (P, r) => { const b = bonusUsado(P, r); return [`${r.gastos ? BURN(r.gastos) : b ? '' : 'de graça'}${b ? `${r.gastos ? ' + ' : ''}${b} de bônus` : ''}`, r.f - (r.f0 || 0) > 1e-6 && `${passosTxt(r.f - (r.f0 || 0))} de combustível`, r.perigos ? plural(r.perigos, 'perigo', 'perigos') : r.rad > .05 ? 'risco de radiação' : 'sem perigo'].filter(Boolean).join(' · '); };
 export const risco = n => `${Math.round((1 - (5 / 6) ** n) * 100)}%`;
 
 /** Por que não dá para chegar a `no` agora, com os motores que há. */
@@ -61,12 +64,12 @@ export function lado(P, c, l) {
   if (f.tri) { const t = f.tri; x.push(`**Thrust ${t.t}, consumo ${num(t.c[0] / t.c[1])}.** ${t.t} burns por ano antes dos ajustes; cada burn gasta ${t.c[0] ? passosTxt(t.c[0] / t.c[1]) : 'nada'}${t.c[0] ? ` de ${t.cor === 'terra' ? 'combustível de terra ou água' : 'água'}` : ''}.${t.solar ? ' É solar: ganha força perto do Sol e perde longe.' : ''}${t.push ? ' Tem push: +1 com Powersat.' : ''}${t.ab ? ` Afterburn: +1 de thrust por ${passosTxt(t.ab)}.` : ''}`); }
   if (f.plat) { const n = areaSites(P).filter(s => f.plat.isru <= s.site.agua).length, k = f.plat.k; x.push(`**Plataforma ${k.map(y => PLAT[y]).join(' e ')}, ISRU ${f.plat.isru}.** Prospecta onde há ${plural(f.plat.isru, 'gota', 'gotas')} ou mais: ${n} dos ${areaSites(P).length} sites da área.${k.includes('raio') ? ' O raygun alcança sites vizinhos, sem pousar, se não tiverem atmosfera.' : ''}${k.includes('buggy') ? ' O buggy rola de novo se falhar.' : ''}${n / areaSites(P).length < .35 ? ' É pouco: pense duas vezes antes de contar com ela.' : ''}`); }
   if (f.pac) x.push('**Air-eater.** Num aerobrake, com o motor ligado, suga combustível do ar: 5 tanques menos o consumo.');
-  const h = f.hab && P.dados.rfg.hab[f.hab]; if (h) x.push(`**${h[0]}.** ${h[1]}${h[2] === false ? ' Jogando sozinho, não muda nada.' : ''}`); return x;
+  const h = f.hab && P.dados.rfg.hab[f.hab]; if (h) x.push(`**${h[0]}.** ${core(P) && h[3] ? h[3] : h[1]}${h[2] === false && !core(P) ? ' Jogando sozinho, não muda nada.' : ''}`); if (core(P)) x.push(...K.lado(f)); return x;
 }
 export function paraQue(P, c) {
   if (c.tipo === 'crew') return ['Ela pega glórias e funda colônias. Não serve de robonaut para construir fábrica. Se o foguete se perder, volta a LEO.'];
-  const n = areaSites(P).filter(s => s.site.tipo === c.esp).length, x = { thruster: 'É o **motor**. Sem um triângulo de thrust, o foguete não sai do lugar.', robonaut: 'É quem **prospecta** e, junto com uma refinery, **constrói a fábrica**.', refinery: 'Só serve para **construir fábrica**, junto com um robonaut. Leve-a só quando for construir.' }[c.tipo];
-  return [x, `**Letra ${c.esp}** (${LETRAS[c.esp]}). Uma fábrica num site ${c.esp} produz o lado preto desta carta; vendido em LEO, ele rende ${P.preco(c.esp)} Aquas agora. Há ${plural(n, 'site', 'sites')} ${c.esp} na área deste cenário.`];
+  const n = areaSites(P).filter(s => s.site.tipo === c.esp).length, x = { thruster: 'É o **motor**. Sem um triângulo de thrust, o foguete não sai do lugar.', robonaut: 'É quem **prospecta** e, junto com uma refinery, **constrói a fábrica**.', refinery: 'Só serve para **construir fábrica**, junto com um robonaut. Leve-a só quando for construir.', ...K.PARA }[c.tipo];
+  const jt = core(P) && K.comAsMinhas(P, c); return [x, ...(jt ? [`**Com as suas cartas:** ${jt.t}`] : []), `**Letra ${c.esp}** (${LETRAS[c.esp]}). Uma fábrica num site ${c.esp} produz o lado preto desta carta; vendido em LEO, ele rende ${P.preco(c.esp)} Aquas agora. Há ${plural(n, 'site', 'sites')} ${c.esp} na área deste cenário.`];
 }
 /** Um site, visto pelas cartas que você tem: o que dá para fazer e com quem. */
 export function oSite(P, no) {
