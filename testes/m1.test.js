@@ -40,3 +40,6 @@ test('o elevador dobra o preço da fábrica no fim, e cubo solto vale 1 VP', () 
 test('o conselheiro joga com o Módulo 1 até o fim, sempre com uma opção que existe', () => {
   for (const s of [4, 9]) { const P = nova({ semente: s * 31 + 5 }); let n = 0; while (!P.fim && n++ < 900) { const d = conselho(P); if (d) assert(d.i >= 0 && d.i < P.pedido.opcoes.length && d.t, 'conselho sem opção'); P.responder(d?.i ?? Math.max(0, P.pedido.opcoes.findIndex(o => o.passa))); } assert(P.fim); }
 });
+test('o Freighter voa mesmo sem um foguete no mapa', () => {
+  const P = comFrete(FR.find(c => c.esp === 'V').id, E[2][1]); assert.equal(P.p.foguete, null); assert.equal(P.nave, 'cargueiro'); const de = P.p.cargueiro.no, i = P.pedido.opcoes.findIndex(o => o.k === 'passo'); assert(i >= 0); P.responder(i); while (P.pedido.k === 'perigo') P.responder(P.pedido.opcoes.findIndex(o => o.k === 'finao')); assert.notEqual(P.p.cargueiro.no, de);
+});
