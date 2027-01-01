@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; manifest-src 'self'; connect-src 'self' https://api.github.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0b0d1c"><title>Foguete 4 All</title>
+<link rel="icon" href="icone.svg"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icones/180.png">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Foguete 4 All">
+<link rel="stylesheet" href="estilo.css?v=1"></head><body>
+<main id="vLogin" hidden><div id="conta"></div></main>
+<div id="carga" role="status">Carregando…</div>
+<main id="vInicio" hidden></main>
+<div id="vJogo" hidden>
+ <header id="topo"></header>
+ <div id="mapaBox"><canvas id="mapa" aria-label="Mapa do Sistema Solar. A lista de destinos no painel tem os mesmos lugares."></canvas>
+  <div id="cam"><button data-c="mais" aria-label="Aproximar">+</button><button data-c="menos" aria-label="Afastar">−</button><button data-c="nave" aria-label="Ir até a nave" title="Ir até a nave">◎</button><button data-c="tudo" aria-label="Ver o mapa todo" title="Ver o mapa todo">⛶</button><button data-c="alcance" aria-pressed="true" aria-label="Mostrar até onde dá para ir" title="Mostrar até onde dá para ir">⌖</button></div>
+  <div id="legenda"></div><div id="aviso" role="status" hidden></div></div>
+ <section id="painel"><div id="corpo"></div><div id="acoes"></div></section>
+</div>
+<dialog id="dlg"></dialog><div id="flutua" role="tooltip" hidden></div>
+<script src="nucleo.js?v=1"></script><script src="conta.js?v=1"></script><script type="module" src="jogo.js?v=1"></script></body></html>

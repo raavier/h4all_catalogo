@@ -1,0 +1,2 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs'; import { NOVIDADES } from '../novidades.js';
+test('versão: a mesma em toda a página, e com novidades', () => { const v = [...readFileSync(new URL('../index.html', import.meta.url), 'utf8').matchAll(/\?v=(\d+)/g)].map(m => +m[1]); assert.equal(new Set(v).size, 1); assert.equal(NOVIDADES[0].v, v[0]); });

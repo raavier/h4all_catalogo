@@ -1,0 +1,65 @@
+// O mapa num canvas: arrastar, aproximar, tocar. Quem chama diz o que pintar por cima em `cena`.
+const CORES = ['#19f59a', '#35c8ff', '#a06bff', '#ff3b4e'];
+export const corCusto = n => CORES[Math.min(n, 3)];
+export const CORES_TURNO = ['#7df9ff', '#ff9df2', '#ffd166', '#b9ff66', '#c3a6ff', '#ff9a76'];
+export class MapaTela {
+  constructor(canvas, M, img, urlImagem, { toque, paira }) {
+    this.c = canvas; this.g = canvas.getContext('2d'); this.M = M; this.img = img; this.url = urlImagem; this.cam = { x: img.w * .8, y: img.h * .7, s: .1 }; this.cena = {}; this.pics = new Map(); this.toque = toque; this.paira = paira; this.dedos = new Map();
+    this.pos = M.nos.map(n => [n.x * img.w, n.y * img.h]); this.pega('geral', img.geral); new ResizeObserver(() => this.mede()).observe(canvas); this.mede(); this.gestos();
+  }
+  pega(k, nome, t = 'm') { let p = this.pics.get(k); if (!p) { p = { i: null }; this.pics.set(k, p); this.url(nome, t).then(u => { const i = new Image(); i.onload = () => { p.i = i; this.pede(); }; i.src = u; }, () => setTimeout(() => this.pics.delete(k), 4000)); } return p.i; }
+  mede() { const r = this.c.getBoundingClientRect(); if (!r.width) return; this.l = r.width; this.a = r.height; this.d = Math.min(3, devicePixelRatio || 1); this.c.width = Math.round(this.l * this.d); this.c.height = Math.round(this.a * this.d); this.prende(); this.desenha(); }
+  get minimo() { return Math.min(this.l / this.img.w, this.a / this.img.h); }
+  prende() { const c = this.cam; c.s = Math.max(this.minimo, Math.min(1.6, c.s)); const mx = this.l / 2 / c.s, my = this.a / 2 / c.s, w = this.img.w, h = this.img.h; c.x = mx * 2 >= w ? w / 2 : Math.max(mx * .88, Math.min(w - mx * .88, c.x)); c.y = my * 2 >= h ? h / 2 : Math.max(my * .88, Math.min(h - my * .88, c.y)); }
+  pede() { if (!this.pedido) this.pedido = requestAnimationFrame(() => { this.pedido = 0; this.desenha(); }); }
+  tela([x, y]) { return [(x - this.cam.x) * this.cam.s + this.l / 2, (y - this.cam.y) * this.cam.s + this.a / 2]; }
+  /** Onde um espaço está na tela: para os testes e para a seta de fora da tela. */
+  ponto(no) { const r = this.c.getBoundingClientRect(), [x, y] = this.tela(this.pos[no]); return { x: x + r.left, y: y + r.top }; }
+  zoom(f, x = this.l / 2, y = this.a / 2) { const c = this.cam, mx = c.x + (x - this.l / 2) / c.s, my = c.y + (y - this.a / 2) / c.s; c.s = Math.max(this.minimo, Math.min(1.6, c.s * f)); c.x = mx - (x - this.l / 2) / c.s; c.y = my - (y - this.a / 2) / c.s; this.prende(); this.pede(); }
+  /** Leva a câmera a caber todos estes espaços. */
+  enquadra(nos, { folga = 1.35, max = .42, ja = false } = {}) {
+    const p = nos.map(n => this.pos[n]), xs = p.map(q => q[0]), ys = p.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const para = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, s: Math.max(this.minimo, Math.min(max, this.l / ((x1 - x0) * folga + 300), this.a / ((y1 - y0) * folga + 300))) }; this.voa(para, ja);
+  }
+  voa(para, ja) {
+    cancelAnimationFrame(this.voo); if (ja || matchMedia('(prefers-reduced-motion: reduce)').matches) { Object.assign(this.cam, para); this.prende(); return this.pede(); }
+    const de = { ...this.cam }, t0 = performance.now(); const f = t => { const k = Math.min(1, (t - t0) / 450), e = k < .5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2; for (const q of 'xy') this.cam[q] = de[q] + (para[q] - de[q]) * e; this.cam.s = de.s * (para.s / de.s) ** e; this.prende(); this.desenha(); if (k < 1) this.voo = requestAnimationFrame(f); }; this.voo = requestAnimationFrame(f);
+  }
+  perto(x, y, raio = 26) { let m = null, dm = raio; for (const n of this.M.nos) { const [a, b] = this.tela(this.pos[n.id]); let d = Math.hypot(a - x, b - y); if (n.site) d -= Math.min(70 * this.cam.s, 30); if (d < dm) { dm = d; m = n.id; } } return m; }
+  gestos() {
+    const c = this.c, D = this.dedos, loc = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }; let mexeu = 0, dist = 0;
+    c.onpointerdown = e => { c.setPointerCapture(e.pointerId); D.set(e.pointerId, loc(e)); if (D.size === 1) mexeu = 0; else { const [a, b] = [...D.values()]; dist = Math.hypot(a[0] - b[0], a[1] - b[1]); mexeu = 99; } cancelAnimationFrame(this.voo); };
+    c.onpointermove = e => {
+      const p = loc(e), v = D.get(e.pointerId); if (!v) { if (e.pointerType === 'mouse') { const n = this.perto(...p, 16); c.style.cursor = n == null ? 'grab' : 'pointer'; this.paira(n, e); } return; }
+      if (D.size === 1) { mexeu += Math.hypot(p[0] - v[0], p[1] - v[1]); if (mexeu > 6) { this.cam.x -= (p[0] - v[0]) / this.cam.s; this.cam.y -= (p[1] - v[1]) / this.cam.s; this.prende(); this.pede(); } D.set(e.pointerId, p); }
+      else { D.set(e.pointerId, p); const [a, b] = [...D.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (dist) this.zoom(d / dist, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); dist = d; }
+    };
+    const solta = e => { const p = D.get(e.pointerId); D.delete(e.pointerId); if (p && !D.size && mexeu <= 6 && e.type === 'pointerup') { const n = this.perto(...p); this.toque(n); } };
+    c.onpointerup = solta; c.onpointercancel = solta; c.onpointerleave = e => { if (!D.size) this.paira(null, e); }; c.onwheel = e => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY * .0015), ...loc(e)); };
+  }
+  linha(de, passo) { // a rota desenhada, pelos pontos de curva
+    const r = this.M.rotas[passo.rota], v = (r.via || []).map(([x, y]) => [x * this.img.w, y * this.img.h]); return [this.pos[de], ...(r.a === de ? v : v.reverse()), this.pos[passo.no]];
+  }
+  desenha() {
+    const g = this.g, { s } = this.cam, I = this.img, S = this.cena; if (!this.l) return; g.setTransform(this.d, 0, 0, this.d, 0, 0); g.fillStyle = '#0b0d1c'; g.fillRect(0, 0, this.l, this.a);
+    const [ox, oy] = this.tela([0, 0]), geral = this.pics.get('geral')?.i; g.imageSmoothingQuality = 'high'; if (geral) g.drawImage(geral, ox, oy, I.w * s, I.h * s);
+    if (s * this.d > .3) for (let i = 0; i < I.quadros.length; i++) { const x = ox + i % I.cols * I.pw * s, y = oy + Math.floor(i / I.cols) * I.ph * s; if (x > this.l || y > this.a || x + I.pw * s < 0 || y + I.ph * s < 0) continue; const p = this.pega('q' + i, I.quadros[i]); if (p) g.drawImage(p, x, y, p.width * s + .5, p.height * s + .5); }
+    if (S.escurece) { g.fillStyle = 'rgba(8,10,28,.38)'; g.fillRect(0, 0, this.l, this.a); }
+    const circ = (no, r, cor, larg, tr) => { const [x, y] = this.tela(this.pos[no]); if (x < -60 || y < -60 || x > this.l + 60 || y > this.a + 60) return; g.beginPath(); g.arc(x, y, r, 0, 7); g.setLineDash(tr || []); g.lineWidth = larg + 3; g.strokeStyle = 'rgba(8,9,28,.9)'; g.stroke(); g.lineWidth = larg; g.strokeStyle = cor; g.stroke(); g.setLineDash([]); };
+    for (const [no, a] of S.alcance || []) { const st = this.M.nos[no].site; circ(no, Math.max(st ? 11 : 4, (st ? 88 : 36) * s), corCusto(a.gastos), Math.max(st ? 3.5 : 2, (st ? 14 : 9) * s), a.perigos ? [5, 3] : null); }
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const [no, f] of S.fichas || []) { const [x, y] = this.tela(this.pos[no]), r = Math.max(7.5, 40 * s); if (x < -40 || y < -40 || x > this.l + 40 || y > this.a + 40) continue; g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = f.escolhida ? '#7df9ff' : '#f4ecd8'; g.fill(); g.lineWidth = Math.max(1, 4 * s); g.strokeStyle = '#1a1430'; g.stroke(); if (r > 6) { g.fillStyle = '#1a1430'; g.font = `600 ${r * 1.15}px Oxanium, sans-serif`; g.fillText(f.letra, x, y + r * .07); } if (f.gotas != null && r > 5) { g.fillStyle = f.gotas ? '#4cc3ff' : '#8a86a0'; g.beginPath(); g.arc(x + r, y - r * .8, r * .62, 0, 7); g.fill(); g.fillStyle = '#04121f'; g.font = `600 ${r * .85}px Oxanium, sans-serif`; g.fillText(f.gotas, x + r, y - r * .76); } }
+    for (const r of S.rotas || []) { let de = r.de; const pts = new Map(); for (const p of r.passos) { const k = (p.turno || 1) - 1; if (!pts.has(k)) pts.set(k, []); pts.get(k).push(...this.linha(de, p)); de = p.no; }
+      for (const [cor, larg] of [['rgba(5,7,20,.85)', 9], [null, 4.5]]) for (const [k, l] of pts) { g.beginPath(); l.forEach((p, i) => { const q = this.tela(p); i ? g.lineTo(...q) : g.moveTo(...q); }); g.lineJoin = g.lineCap = 'round'; g.lineWidth = larg; g.strokeStyle = cor || CORES_TURNO[k % 6]; if (r.fraca && cor === null) g.setLineDash([2, 8]); g.stroke(); g.setLineDash([]); }
+      for (let i = 0; i < r.passos.length; i++) { const p = r.passos[i], prox = r.passos[i + 1]; if (!p.turno || (prox && prox.turno === p.turno)) continue; const [x, y] = this.tela(this.pos[p.no]); g.beginPath(); g.arc(x, y, 11, 0, 7); g.fillStyle = CORES_TURNO[(p.turno - 1) % 6]; g.fill(); g.lineWidth = 2; g.strokeStyle = '#0b0d1c'; g.stroke(); g.fillStyle = '#0b0d1c'; g.font = '600 13px Oxanium, sans-serif'; g.fillText(p.turno, x, y + 1); } }
+    if (S.alvo != null) this.bandeira(S.alvo); if (S.sel != null) circ(S.sel, Math.max(14, (this.M.nos[S.sel].site ? 96 : 44) * s), '#ffffff', 3);
+    if (S.nave) this.nave(S.nave);
+  }
+  bandeira(no) { const g = this.g, [x, y] = this.tela(this.pos[no]); g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x, y - 34); g.lineTo(x + 20, y - 27); g.lineTo(x, y - 20); g.lineWidth = 2; g.strokeStyle = '#0b0d1c'; g.fillStyle = '#ff4fa3'; g.fill(); g.stroke(); }
+  nave({ no, tipo }) {
+    const g = this.g, [x, y] = this.tela(this.pos[no]), r = Math.max(15, Math.min(26, 60 * this.cam.s)); g.save(); g.translate(x, y); g.beginPath(); g.arc(0, 0, r, 0, 7); g.fillStyle = 'rgba(12,16,44,.92)'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#7df9ff'; g.stroke(); g.scale(r / 16, r / 16);
+    if (tipo === 'sail') { g.fillStyle = '#ffd76a'; g.beginPath(); g.moveTo(0, -11); g.lineTo(9, 0); g.lineTo(0, 11); g.lineTo(-9, 0); g.fill(); g.strokeStyle = '#8a5a10'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, -11); g.lineTo(0, 11); g.moveTo(-9, 0); g.lineTo(9, 0); g.stroke(); }
+    else { g.fillStyle = '#f4f6ff'; g.beginPath(); g.moveTo(0, -12); g.quadraticCurveTo(6, -5, 4, 6); g.lineTo(-4, 6); g.quadraticCurveTo(-6, -5, 0, -12); g.fill(); g.fillStyle = '#ff4fa3'; g.beginPath(); g.moveTo(4, 1); g.lineTo(8, 8); g.lineTo(4, 6); g.moveTo(-4, 1); g.lineTo(-8, 8); g.lineTo(-4, 6); g.fill(); g.fillStyle = '#ffb13d'; g.beginPath(); g.moveTo(-3, 7); g.lineTo(0, 13); g.lineTo(3, 7); g.fill(); g.fillStyle = '#35b6ff'; g.beginPath(); g.arc(0, -3, 2, 0, 7); g.fill(); }
+    g.restore();
+  }
+}
