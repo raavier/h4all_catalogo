@@ -1,0 +1,33 @@
+// O que as telas dos jogos têm em comum: o mapa, o aviso, o menu, o diário e quem está na tela agora.
+/* global urlImagem */
+import { $, el, poe, par, janela } from './util.js';
+import { MapaTela } from './mapa.js';
+import { novidades } from './inicio.js';
+
+/** D: os dados; mapa: o canvas; tela: o jogo aberto, com { P, toque, paira, perto, pinta }; inicio: volta à tela inicial. */
+export const Q = { D: null, mapa: null, tela: null, inicio: null, verAlcance: true };
+export function mostra(qual) { for (const id of ['carga', 'vInicio', 'vJogo']) $('#' + id).hidden = id !== qual; if (qual !== 'vJogo') { $('#flutua').hidden = true; Q.tela = null; } }
+export function abreMapa(tela) {
+  Q.tela = tela; mostra('vJogo'); aviso(null);
+  if (!Q.mapa) { Q.mapa = new MapaTela($('#mapa'), tela.P.M, Q.D.mapa.img, urlImagem, { toque: n => Q.tela?.toque(n), paira: (n, e) => Q.tela?.paira(n, e) }); globalThis.__jogo = { get P() { return Q.tela?.P; }, mapa: Q.mapa, toque: n => Q.tela.toque(n) }; } else Q.mapa.mede();
+  return Q.mapa;
+}
+export const calmo = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const conta = (n, um, v) => `${n} ${n === 1 ? um : v}`;
+export const chega = t => t <= 1 ? 'dá para chegar neste turno' : t === 2 ? 'chega no próximo turno' : `chega em ${t} turnos, contando este`;
+export const dado = n => el('span', { class: 'dado', role: 'img', 'aria-label': `dado ${n}` }, '⚀⚁⚂⚃⚄⚅'[n - 1] + ' ');
+const FORTES = ['dano', 'cumpriu', 'ficha', 'podevoltar', 'rival', 'gloria', 'disco'];
+export function aviso(l) { const a = $('#aviso'); l = l?.filter(x => x.k !== 'turno' || l.length === 1); a.hidden = !l?.length; if (l?.length) { poe(a, l.slice(-8).map(x => el('p', { class: FORTES.includes(x.k) ? 'forte' : '' }, x.dado ? dado(x.dado) : '', x.t)), el('button', { class: 'x', 'aria-label': 'Fechar', onclick: () => { a.hidden = true; } }, '✕')); a.scrollTop = a.scrollHeight; } }
+export function pil(k, valor, nome, abre, classe = '') { return el('button', { class: 'pil ' + classe, 'data-pil': k, onclick: abre }, el('span', { class: 'num' }, valor), el('small', {}, nome)); }
+export const diario = P => janela('Diário da partida', el('div', { class: 'diario' }, [...P.log].map(l => l.k === 'turno' ? el('p', { class: 'turno' }, l.t) : el('p', {}, l.t))));
+export function menu(P, ajuda) { const d = janela('Menu', el('div', { class: 'ops' }, el('button', { onclick: () => { d.close(); Q.inicio(); } }, el('b', {}, 'Tela inicial'), el('small', {}, 'A partida fica guardada')), el('button', { onclick: ajuda }, 'Como se joga'), el('button', { onclick: () => diario(P) }, 'Diário da partida'), el('button', { onclick: novidades }, 'Novidades'), el('button', { onclick: () => relato(P) }, el('b', {}, 'Copiar a partida para relatar um problema'), el('small', {}, 'Copia um texto com a partida até aqui, para colar numa mensagem')))); }
+async function relato(P) { const t = JSON.stringify({ config: P.config, respostas: P.respostas, pedido: P.pedido?.texto, log: P.log.slice(-12).map(l => l.t), versao: $('#versao')?.textContent }); try { await navigator.clipboard.writeText(t); janela('Copiado', par('Cole numa mensagem e diga o que aconteceu e o que você esperava.')); } catch { janela('Copie este texto', el('textarea', { rows: 8, readonly: true }, t)); } }
+/** Enquadra só se algum destes espaços estiver fora da tela. */
+export function garante(nos, b = 10) { const m = Q.mapa; if (nos.some(n => { const [x, y] = m.tela(m.pos[n]); return x < b || y < b || x > m.l - b || y > m.a - b; })) m.enquadra(nos); }
+/** O balão do mouse. */
+export function balao(e, ...f) { const b = $('#flutua'); if (!f.length) { b.hidden = true; return; } poe(b, f); b.hidden = false; const r = b.getBoundingClientRect(); b.style.left = Math.min(innerWidth - r.width - 8, e.clientX + 16) + 'px'; b.style.top = (e.clientY + r.height + 24 > innerHeight ? e.clientY - r.height - 14 : e.clientY + 18) + 'px'; }
+export function camera() {
+  $('#cam').onclick = e => { const c = e.target.closest('[data-c]')?.dataset.c, m = Q.mapa; if (c === 'mais') m.zoom(1.6); if (c === 'menos') m.zoom(1 / 1.6); if (c === 'nave') m.enquadra(Q.tela.perto()); if (c === 'tudo') m.voa({ x: Q.D.mapa.img.w / 2, y: Q.D.mapa.img.h / 2, s: m.minimo }); if (c === 'alcance') { Q.verAlcance = !Q.verAlcance; e.target.closest('button').setAttribute('aria-pressed', Q.verAlcance); Q.tela.pinta(); } };
+  $('#dlg').onclick = e => { if (e.target === $('#dlg')) $('#dlg').close(); };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && Q.tela && !$('#dlg').open) Q.tela.toque(null); });
+}

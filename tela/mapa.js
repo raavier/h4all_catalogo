@@ -49,11 +49,21 @@ export class MapaTela {
     for (const [no, a] of S.alcance || []) { const st = this.M.nos[no].site; circ(no, Math.max(st ? 11 : 4, (st ? 88 : 36) * s), corCusto(a.gastos), Math.max(st ? 3.5 : 2, (st ? 14 : 9) * s), a.perigos ? [5, 3] : null); }
     g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const [no, f] of S.fichas || []) { const [x, y] = this.tela(this.pos[no]), r = Math.max(7.5, 40 * s); if (x < -40 || y < -40 || x > this.l + 40 || y > this.a + 40) continue; g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = f.escolhida ? '#7df9ff' : '#f4ecd8'; g.fill(); g.lineWidth = Math.max(1, 4 * s); g.strokeStyle = '#1a1430'; g.stroke(); if (r > 6) { g.fillStyle = '#1a1430'; g.font = `600 ${r * 1.15}px Oxanium, sans-serif`; g.fillText(f.letra, x, y + r * .07); } if (f.gotas != null && r > 5) { g.fillStyle = f.gotas ? '#4cc3ff' : '#8a86a0'; g.beginPath(); g.arc(x + r, y - r * .8, r * .62, 0, 7); g.fill(); g.fillStyle = '#04121f'; g.font = `600 ${r * .85}px Oxanium, sans-serif`; g.fillText(f.gotas, x + r, y - r * .76); } }
+    for (const [no, m] of S.marcas || []) this.marca(no, m);
     for (const r of S.rotas || []) { let de = r.de; const pts = new Map(); for (const p of r.passos) { const k = (p.turno || 1) - 1; if (!pts.has(k)) pts.set(k, []); pts.get(k).push(...this.linha(de, p)); de = p.no; }
       for (const [cor, larg] of [['rgba(5,7,20,.85)', 9], [null, 4.5]]) for (const [k, l] of pts) { g.beginPath(); l.forEach((p, i) => { const q = this.tela(p); i ? g.lineTo(...q) : g.moveTo(...q); }); g.lineJoin = g.lineCap = 'round'; g.lineWidth = larg; g.strokeStyle = cor || CORES_TURNO[k % 6]; if (r.fraca && cor === null) g.setLineDash([2, 8]); g.stroke(); g.setLineDash([]); }
       for (let i = 0; i < r.passos.length; i++) { const p = r.passos[i], prox = r.passos[i + 1]; if (!p.turno || (prox && prox.turno === p.turno)) continue; const [x, y] = this.tela(this.pos[p.no]); g.beginPath(); g.arc(x, y, 11, 0, 7); g.fillStyle = CORES_TURNO[(p.turno - 1) % 6]; g.fill(); g.lineWidth = 2; g.strokeStyle = '#0b0d1c'; g.stroke(); g.fillStyle = '#0b0d1c'; g.font = '600 13px Oxanium, sans-serif'; g.fillText(p.turno, x, y + 1); } }
     if (S.alvo != null) this.bandeira(S.alvo); if (S.sel != null) circ(S.sel, Math.max(14, (this.M.nos[S.sel].site ? 96 : 44) * s), '#ffffff', 3);
     if (S.nave) this.nave(S.nave);
+  }
+  /** Claim, fábrica, colônia, Busted e postos: fichas desenhadas por cima do site. */
+  marca(no, m) {
+    const g = this.g, [x, y] = this.tela(this.pos[no]), r = Math.max(9, Math.min(24, 62 * this.cam.s)); if (x < -60 || y < -60 || x > this.l + 60 || y > this.a + 60) return; g.save(); g.translate(x, y); g.scale(r / 10, r / 10); g.lineWidth = 1.6; g.strokeStyle = '#0b0d1c';
+    if (m.busted) { g.beginPath(); g.arc(0, 0, 8, 0, 7); g.fillStyle = '#5b2733'; g.fill(); g.stroke(); g.strokeStyle = '#ffb3a8'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(-4, -4); g.lineTo(4, 4); g.moveTo(4, -4); g.lineTo(-4, 4); g.stroke(); }
+    else if (m.fabrica) { g.fillStyle = '#ffb13d'; g.beginPath(); g.moveTo(-8, 8); g.lineTo(-8, -3); g.lineTo(-3, 1); g.lineTo(-3, -3); g.lineTo(2, 1); g.lineTo(2, -9); g.lineTo(6, -9); g.lineTo(8, 8); g.closePath(); g.fill(); g.stroke(); }
+    else if (m.claim) { g.fillStyle = '#6dffb0'; g.beginPath(); g.arc(0, 0, 7.5, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#0b2b1c'; g.beginPath(); g.moveTo(-3, -5); g.lineTo(5, -2); g.lineTo(-1.6, 1); g.lineTo(-1.6, 5); g.lineTo(-3, 5); g.fill(); }
+    if (m.colonia) { g.strokeStyle = '#0b0d1c'; g.fillStyle = '#c3a6ff'; g.beginPath(); g.arc(8, 6, 5, Math.PI, 0); g.closePath(); g.fill(); g.stroke(); } if (m.posto) { g.strokeStyle = '#0b0d1c'; g.fillStyle = '#7df9ff'; g.beginPath(); g.rect(-13, -12, 8, 8); g.fill(); g.stroke(); } if (m.mira) { g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 11, 0, 7); g.moveTo(-15, 0); g.lineTo(-8, 0); g.moveTo(15, 0); g.lineTo(8, 0); g.moveTo(0, -15); g.lineTo(0, -8); g.moveTo(0, 15); g.lineTo(0, 8); g.stroke(); }
+    g.restore();
   }
   bandeira(no) { const g = this.g, [x, y] = this.tela(this.pos[no]); g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x, y - 34); g.lineTo(x + 20, y - 27); g.lineTo(x, y - 20); g.lineWidth = 2; g.strokeStyle = '#0b0d1c'; g.fillStyle = '#ff4fa3'; g.fill(); g.stroke(); }
   nave({ no, tipo }) {

@@ -24,3 +24,5 @@ export const CLASSES = [['wisp', 2, f(2)], ['probe', 1, f(4, 2, 3)], ['scout', 0
 export const classe = wet => CLASSES.find(c => wet < c.ate);
 const FR = [[18, '½'], [12, '⅓'], [24, '⅔'], [9, '¼'], [27, '¾'], [6, '⅙'], [30, '⅚'], [4, '⅑'], [8, '²⁄₉'], [16, '⁴⁄₉'], [20, '⁵⁄₉'], [28, '⁷⁄₉'], [32, '⁸⁄₉']];
 export const escreve = v => `${Math.floor(v / U)}${v % U ? FR.find(x => x[0] === v % U)[1] : ''}`;
+/** Tira `n` tanques pela linha vermelha, pelo caminho de baixo quando há dois. Devolve a casa nova, ou null se não dá. */
+export function alivia(wet, n) { for (; n > 0; n--) { const v = [...VERMELHA].filter(([, b]) => b === wet).map(([a]) => a); if (!v.length) return null; wet = Math.min(...v); } return wet; }
