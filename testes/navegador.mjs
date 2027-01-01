@@ -51,7 +51,20 @@ async function campanha(p, nome, { jogo = 'rfg', cenario, crew }, ate = () => fa
 const semente = (p, n) => p.addInitScript(n => { crypto.getRandomValues = a => { a.fill(n); return a; }; }, n);
 /** Toca em todos os lugares do mapa e junta os textos estranhos. */
 const todos = p => le(p, () => { const r = []; for (const n of __jogo.P.M.nos) { __jogo.toque(n.id); const t = document.querySelector('#corpo').textContent; if (/undefined|NaN|\[object|null/.test(t) || t.length < 60) r.push([n.id, t.slice(0, 160)]); } return r.slice(0, 5); });
+/** Põe um império pronto na partida aberta e redesenha. */
+const imperio = (p, n) => le(p, async n => { const { imperio } = await import('./testes/imperio.js'); imperio(__jogo.P, n); __jogo.toque(5); }, n);
 const PARTES = {
+  async modulo1() { // ligar o módulo, um império pronto, escolher a nave, voar e ver as cartas
+    const p = await abre(1280, 800); await semente(p, 77); await entra(p); await p.click('[data-op=core]'); await p.click('[data-op=altruismo]'); await p.click('[data-op=m1]'); await p.click('[data-op=CQ042f]'); await limpo(p, 'm1 início'); await foto(p, 'm1_inicio'); await p.click('#comecar'); await limpo(p, 'm1 abertura'); await p.click('#dlg .pri'); await p.click('[data-aba=cartas]'); await limpo(p, 'm1 cartas'); await foto(p, 'm1_cartas');
+    await imperio(p, 4); await p.click('.cab .x'); await p.click('[data-aba=ano]'); await p.click('[data-op=renda]'); await limpo(p, 'm1 ano'); await foto(p, 'm1_ano'); await p.$$eval('#corpo details', l => l.forEach(d => { d.open = true; })); await limpo(p, 'm1 ano aberto');
+    await p.click('[data-aba=carga]'); await limpo(p, 'm1 carga'); await foto(p, 'm1_carga'); for (const v of (await p.$$('.vista')).slice(0, 7)) { await v.click(); await limpo(p, 'm1 carta'); await p.keyboard.press('Escape'); }
+    await p.click('.pilha .vista'); await foto(p, 'm1_carta'); await p.keyboard.press('Escape'); await p.click('[data-aba=ano]'); const fre = await p.$('[data-nave=cargueiro]'); if (fre) await fre.click(); await limpo(p, 'm1 nave'); await foto(p, 'm1_nave'); await p.click('[data-pil=thrust]'); await limpo(p, 'm1 thrust'); await foto(p, 'm1_thrust'); await p.keyboard.press('Escape'); assert.deepEqual(await todos(p), []); await p.click('.cab .x');
+    const no = await le(p, () => { for (const n of __jogo.P.M.nos) { __jogo.toque(n.id); if (document.querySelector('#ir')) return n.id; } return null; }); assert(no != null, 'o Freighter não chega a lugar nenhum'); await foto(p, 'm1_rota'); await p.click('#ir'); await p.waitForFunction(() => document.querySelector('#acoes button')); await limpo(p, 'm1 voou'); await foto(p, 'm1_voou'); console.log('modulo1', no);
+  },
+  async modulo1_cel() { // as mesmas telas, no celular
+    const p = await abre(390, 844, true); await semente(p, 78); await entra(p); await p.click('[data-op=core]'); await p.click('[data-op=m1]'); await limpo(p, 'm1c início'); await p.click('#comecar'); await p.click('#dlg .pri'); await imperio(p, 9); await p.click('.cab .x'); for (const a of ['ano', 'carga', 'cartas']) { await p.click(`[data-aba=${a}]`); await limpo(p, 'm1c ' + a); await foto(p, 'm1c_' + a); }
+    for (let i = 0; i < 12; i++) { const b = await p.$$('#corpo .op:not(#dica):not(#missoes)'); if (!b.length) break; await b[i % b.length].click(); await limpo(p, `m1c ${i}`); if (await p.$('#dlg[open]')) await p.keyboard.press('Escape'); } console.log('modulo1_cel');
+  },
   async core_cel() { // o CEO Solitaire no celular, até uma fábrica ou o fim
     const p = await abre(390, 844, true); await semente(p, 315); await entra(p); const r = await campanha(p, 'core_cel', { jogo: 'core', cenario: 'ceo', crew: 'CQ042f' }, () => __jogo.P.fabricas.size > 0 && __jogo.P.pedido.k === 'turno'); await foto(p, 'core_cel_depois'); console.log('core_cel', ...r, [...await le(p, () => [__jogo.P.fabricas.size])]);
   },

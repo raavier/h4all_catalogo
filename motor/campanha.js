@@ -9,7 +9,9 @@ export const CENARIOS = {
   marte: { nome: 'Race to Mars', discos: 2, aquas: 4, zonaMax: 3, glorias: [3], fixo: 24, max: 30, texto: 'O do tutorial: ir a Marte, explorar e voltar. De 25 a 30 anos.', adaptado: true },
   felicidade: { nome: 'In Pursuit of Happiness', discos: 3, aquas: 6, zonaMax: 5, glorias: [0, 1, 2, 3, 4, 5], fixo: 36, max: 42, texto: 'O solo oficial: glórias e fábricas até Jupiter. De 37 a 42 anos.' },
 };
-export const PILHAS = { leo: 'LEO', foguete: 'Foguete', posto1: 'Posto 1', posto2: 'Posto 2' };
+export const PILHAS = { leo: 'LEO', foguete: 'Foguete', posto1: 'Posto 1', posto2: 'Posto 2', cargueiro: 'Freighter' };
+/** Do pior ao melhor combustível: misturar deixa tudo no pior (F4d). */
+export const GRAU = ['terra', 'agua', 'iso'], CORES_COMB = { terra: 'terra', agua: 'água', iso: 'isótopo' };
 export const mesmoMotor = (a, b) => !!a && !!b && a.id === b.id && a.ab === b.ab && (a.k ?? '') === (b.k ?? '');
 const MAR = s => s.startsWith('Mars'), tanques = n => plural(n, 'tanque', 'tanques'), aquas = n => plural(n, 'Aqua', 'Aquas'), JA = 'Você já fez a operação deste ano. É 1 por ano.';
 
@@ -44,6 +46,25 @@ export class Campanha extends Nucleo {
   formas() { return [undefined]; }
   /** Um foguete imaginário com estas cartas: os motores dele e as regras do voo. Para planejar. */
   imagina(faces) { return { motores: faces.flatMap(f => f.tri ? [0, 1].filter(a => !a || f.tri.ab).map(ab => ({ id: f.id, nome: f.nome, tri: f.tri, vela: f.vela, ab })) : []), regras: this.regras }; }
+  /** A nave que se move: o foguete ou, com o Módulo 1, o Freighter e as Mobile Factories. */
+  get nave() { return 'foguete'; }
+  get naveP() { return this.p[this.nave]; }
+  get naveNome() { return 'o foguete'; }
+  get naveMoveu() { return this.moveu; }
+  motoresNave() { return this.motores(); }
+  get ligavelNave() { return this.ligavel; }
+  ligadoNave(m) { return this.ligado(m); }
+  fimDoMove() { this.moveu = true; this.mov = null; }
+  perdeNave() { this.desmancha(this.nave); }
+  /** Cabe neste stack? `m` é a massa a mais; `c` é a carta, se for uma. */
+  cabe() { return true; }
+  podeSair() { return true; }
+  vagas(no, m = 0, c) { return this.destinos(no).filter(d => this.cabe(d, m, no, c)); }
+  get fora() { return Object.keys(this.p).filter(k => k !== 'leo'); }
+  /** Cubos no mapa: o limite é 7 (I7f). */
+  get cubos() { return this.fabricas.size; }
+  lancaveis() { return this.mao; }
+  produzAqui(c, s) { return c.esp === s.tipo; }
   /** O melhor ISRU entre estas cartas. */
   isruDe(faces) { return Math.min(9, ...faces.filter(f => f.plat).map(f => f.plat.isru)); }
   // ---------- consultas ----------
@@ -56,9 +77,9 @@ export class Campanha extends Nucleo {
   get regras() { return { fabricas: this.fabricas, colonias: this.colonias, powersat: this.powersat, zonaMax: this.cen.zonaMax, tanques: no => this.aqui(no).reduce((a, k) => a + this.p[k].ft, 0) }; }
   /** Nomes dos stacks que existem neste espaço. */
   aqui(no) { return Object.keys(this.p).filter(k => this.p[k]?.no === no); }
-  massa(s) { return s.cartas.reduce((a, c) => a + this.face(c).massa, 0) + s.ft; }
+  massa(s) { return s.cartas.reduce((a, c) => a + this.face(c).massa, 0) + s.ft + (s.iso || 0); }
   get seco() { const f = this.p.foguete; return f ? Math.max(1, this.massa(f)) * U : U; }
-  get no() { return this.p.foguete?.no ?? this.M.leo; }
+  get no() { return this.naveP?.no ?? this.M.leo; }
   get passosTanque() { return this.p.foguete ? passos(this.p.foguete.wet, this.seco) : 0; }
   crewEm() { for (const k in this.p) if (this.p[k]?.cartas.some(c => c.id === this.crew.id)) return k; return null; }
   get gloriaNaCrew() { const k = this.crewEm(); return k ? this.p[k].cartas.find(c => c.id === this.crew.id).gloria : undefined; }
@@ -97,46 +118,46 @@ export class Campanha extends Nucleo {
   }
   * umTurno() {
     for (;;) {
-      this.antes(); const nao = [], ops = [...(this.moveu ? [] : this.saidas(nao)), ...this.operacoes(nao), ...this.livres(nao), { k: 'fim', texto: 'Encerrar o ano', passa: true }];
+      this.antes(); const nao = [], ops = [...(this.naveMoveu ? [] : this.saidas(nao)), ...this.operacoes(nao), ...this.livres(nao), { k: 'fim', texto: 'Encerrar o ano', passa: true }];
       const r = yield* this.escolhe(`Ano ${this.ano}`, ops, { sempre: true, k: 'turno', nao });
-      if (r.k === 'fim') return; if (r.k === 'passo') { yield* this.move(r); this.moveu = true; this.mov = null; this.tickerTape(); } else if (this['op_' + r.k]) yield* this['op_' + r.k](r); else this['faz_' + r.k](r);
+      if (r.k === 'fim') return; if (r.k === 'passo') { yield* this.move(r); this.fimDoMove(); this.tickerTape(); } else if (this['op_' + r.k]) yield* this['op_' + r.k](r); else this['faz_' + r.k](r);
     }
   }
 
   // ---------- movimento (H) ----------
   /** O movimento em curso ou, antes dele, como ele começaria com o motor ligado. */
-  estado() { const n = this.mov?.n ?? this.ligado(); return n && !n.motivo ? { n, e: this.mov?.e ?? sai(this.no, n) } : null; }
+  estado() { const n = this.mov?.n ?? this.ligadoNave(); return n && !n.motivo ? { n, e: this.mov?.e ?? sai(this.no, n) } : null; }
   travaMovimento() {
     const f = this.p.foguete; if (!f) return ['Você ainda não tem um foguete. Ponha ao menos uma carta com triângulo de thrust no stack Foguete.', 'E5']; const ms = this.motores(); if (!ms.length) return ['Nenhuma carta do foguete tem triângulo de thrust.', 'H2'];
     if (ms.every(m => m.motivo)) return [ms[0].motivo, 'J3'];
     if (this.seco > 23 * U) return [`A Dry Mass (${escreve(this.seco)}) passa do limite de 23.`, 'F2a']; if (f.wet > MAX_WET) return ['A Wet Mass passa do limite de 32.', 'F3a']; return null;
   }
   saidas(nao) {
-    const t = !this.mov && this.travaMovimento(); if (t) { nao.push({ k: 'passo', texto: 'Mover o foguete', motivo: t[0], regra: t[1] }); return []; }
+    const t = !this.mov && this.travaMovimento(); if (t) { nao.push({ k: 'passo', texto: `Mover ${this.naveNome}`, motivo: t[0], regra: t[1] }); return []; }
     const s = this.estado(); if (!s) return []; const l = [];
     for (const v of this.M.viz[s.e.no]) { const a = avalia(this.M, s.n, s.e, v, this.regras), o = { k: 'passo', para: v.para, rota: v.rota, texto: this.nome(v.para) }; if (a.pode) l.push({ ...o, custo: a.custo.total }); else nao.push({ ...o, motivo: a.motivo, regra: a.regra, cod: a.cod }); }
     return l;
   }
   * move(r) {
-    const s = this.estado(); this.mov = s; this.p.foguete.wet = s.n.wet; this.diz(`Liga ${s.n.m.nome}${s.n.ab ? ' com afterburn' : ''}: net thrust ${s.n.net}.`, { k: 'motor' }); if (!(yield* this.ligou())) return;
+    const s = this.estado(); this.mov = s; if (!s.n.frete) this.naveP.wet = s.n.wet; this.diz(`${s.n.frete ? 'Move' : 'Liga'} ${s.n.m.nome}${s.n.ab ? ' com afterburn' : ''}: net thrust ${s.n.net}.`, { k: 'motor' }); if (!(yield* this.ligou())) return;
     for (;;) {
       if (r.k === 'parar') { this.diz(`Parou em ${this.nome(this.no)}.`, { k: 'parou' }); break; }
-      if (!this.p.foguete || (yield* this.passo(r))) break; const nao = [], ops = this.saidas(nao); if (!this.M.nos[this.no].pouso) ops.push({ k: 'parar', texto: 'Parar aqui', passa: true });
+      if (!this.naveP || (yield* this.passo(r))) break; const nao = [], ops = this.saidas(nao); if (!this.M.nos[this.no].pouso) ops.push({ k: 'parar', texto: 'Parar aqui', passa: true });
       r = yield* this.escolhe('Para onde, agora?', ops, { sempre: true, k: 'mover', nao });
     }
-    if (this.p.foguete && this.mov) { this.p.foguete.wet = wetDe(this.mov.n, this.mov.e); if (this.mov.e.f % 1 > 1e-6) this.diz(`Fim do movimento: o combustível gasto (${num(this.mov.e.f)}) arredonda para cima (H5b).`, { k: 'agua' }); this.parou(); }
+    if (this.naveP && this.mov) { if (!this.mov.n.frete) this.naveP.wet = wetDe(this.mov.n, this.mov.e); if (this.mov.e.f % 1 > 1e-6) this.diz(`Fim do movimento: o combustível gasto (${num(this.mov.e.f)}) arredonda para cima (H5b).`, { k: 'agua' }); this.parou(); }
   }
   /** Um espaço. Devolve true se o movimento acabou. */
   * passo(r) {
-    const { n, e } = this.mov, v = this.M.saida(e.no, r.rota), d = this.M.nos[v.para], de = this.M.nos[e.no], a = avalia(this.M, n, e, v, this.regras), nome = this.nome(v.para), x = [], f = this.p.foguete;
-    if (a.metodo === 'aviao') { let q = a.agua; for (const k of this.aqui(e.no)) { const t = Math.min(q, this.p[k].ft); this.p[k].ft -= t; q -= t; } x.push(`decolou no avião de acetileno da fábrica, por ${tanques(a.agua)} do site (H6c)`); }
+    const { n, e } = this.mov, v = this.M.saida(e.no, r.rota), d = this.M.nos[v.para], de = this.M.nos[e.no], a = avalia(this.M, n, e, v, this.regras), nome = this.nome(v.para), x = [], f = this.naveP;
+    if (a.metodo === 'aviao') { let q = a.agua; for (const k of this.aqui(e.no)) { const t = Math.min(q, this.p[k].ft); this.p[k].ft -= t; q -= t; if (k !== this.nave) this.limpa(k); } x.push(`decolou no avião de acetileno da fábrica, por ${tanques(a.agua)} do site (H6c)`); }
     if (a.metodo === 'aviao' || (a.metodo === 'fabrica' && de.site && e.entrou == null)) { if (a.metodo === 'fabrica') x.push('decolou com a ajuda da fábrica (H6c)'); if (!this.seguro(e.no) && !(yield* this.perigo(`a ajuda da fábrica em ${this.nome(e.no)}`))) return true; }
     this.mov = { n, e: anda(this.M, n, e, v, a) }; const s = this.mov.e, ignora = a.metodo === 'fabrica' && de.site && e.entrou == null;
     if (a.usaPivo) x.push('virou num Hohmann com o Bonus Pivot, de graça'); if (a.custo.pivo) x.push('virou num Hohmann (2 burns)'); if (a.custo.entra) x.push(d.pouso === .5 ? 'meio lander burn (1 burn, metade do combustível)' : d.pouso ? 'lander burn (1 burn)' : 'entrou num espaço de burn (1 burn)'); if (a.doBonus) x.push(a.doBonus === a.custo.total ? 'pago com bônus' : `${a.doBonus} pago com bônus`); if (a.comb) x.push(`gastou ${plural(a.comb, 'passo', 'passos')} de combustível`); if (!x.length) x.push('de graça');
-    f.no = s.no; f.wet = wetDe(n, s); this.trilha.push(s.no); this.diz(`${nome}: ${x.join('; ')}.`, { k: 'passo', no: s.no });
+    f.no = s.no; if (!n.frete) f.wet = wetDe(n, s); this.trilha.push(s.no); this.diz(`${nome}: ${x.join('; ')}.`, { k: 'passo', no: s.no });
     if (d.perigo === 'aerobrake' && a.paraquedas) this.diz('O paraquedas magnético protege o foguete: sem dado.', { k: 'perigo' });
     else if (d.perigo && !ignora) {
-      if (d.perigo === 'aerobrake') { const velas = f.cartas.filter(c => this.face(c).vela); for (const c of velas) { this.tira('foguete', c.id); this.mao.push(c.id); this.diz(`${this.face(c).nome} queima ao entrar no aerobrake e volta para a mão (H6b).`, { k: 'dano' }); } if (!f.cartas.length && !f.ft) { this.p.foguete = null; return true; } }
+      if (d.perigo === 'aerobrake') { const velas = f.cartas.filter(c => this.face(c).vela); for (const c of velas) { this.tira(this.nave, c.id); this.mao.push(c.id); this.diz(`${this.face(c).nome} queima ao entrar no aerobrake e volta para a mão (H6b).`, { k: 'dano' }); } if (velas.length && !f.cartas.length && !f.ft && !f.iso) { this.p[this.nave] = null; return true; } }
       if (!(yield* this.perigo(`${d.perigo === 'aerobrake' ? 'o aerobrake' : 'a caveira'} em ${nome}`))) return true;
     }
     if (!(yield* this.chegada(d, a))) return true;
@@ -151,10 +172,10 @@ export class Campanha extends Nucleo {
   feito(k, t) { if (this.config.cenario !== 'marte' || this.feitos[k]) return; this.feitos[k] = true; this.diz(`Primeiro a ${t}: +1 VP (iiD1).`, { k: 'cumpriu' }); }
   /** FINAO ou dado (H7). Devolve se a nave sobreviveu. */
   * perigo(oque) {
-    const f = this.p.foguete, r = yield* this.escolhe(`Perigo: ${oque}`, [{ k: 'rolar', texto: 'Rolar 1 dado', v: 0 }, ...(this.aquas >= this.finao ? [{ k: 'finao', texto: `Pagar FINAO: ${aquas(this.finao)}`, v: 1 }] : [])], { k: 'perigo', sempre: true, oque });
+    const r = yield* this.escolhe(`Perigo: ${oque}`, [{ k: 'rolar', texto: 'Rolar 1 dado', v: 0 }, ...(this.aquas >= this.finao ? [{ k: 'finao', texto: `Pagar FINAO: ${aquas(this.finao)}`, v: 1 }] : [])], { k: 'perigo', sempre: true, oque });
     if (r.v) { this.p.leo.ft -= this.finao; this.diz(`FINAO: pagou ${aquas(this.finao)} e passou sem dado (H7e).`, { k: 'perigo' }); return true; }
     const d = this.d6('um dado de perigo'); if (d !== 1) { this.diz(`Perigo, ${oque}: saiu ${d}. Passou: só o 1 destrói a nave.`, { k: 'perigo', dado: d }); return true; }
-    this.diz(`Perigo, ${oque}: saiu 1. O foguete se perde: as cartas voltam para a sua mão, e os tanques somem (H7).`, { k: 'dano', dado: d }); this.desmancha('foguete'); this.mov = null; return false;
+    this.diz(`Perigo, ${oque}: saiu 1. ${this.nave === 'foguete' ? 'O foguete se perde: as cartas voltam para a sua mão, e os tanques somem' : `Você perde ${this.naveNome}`} (H7).`, { k: 'dano', dado: d }); this.perdeNave(); this.mov = null; return false;
   }
   /** Desfaz um stack à força: cartas para a mão, Crew para LEO, tanques somem. */
   desmancha(k) { const s = this.p[k]; for (const c of [...s.cartas]) this.volta(k, c); if (k !== 'leo') this.p[k] = null; }
@@ -169,7 +190,7 @@ export class Campanha extends Nucleo {
   /** Muda a carga do foguete mantendo o combustível: as duas fichas andam pela linha vermelha (F2b). */
   ajusta(faz) { const f = this.p.foguete, antes = f && this.seco; faz(); if (!f || this.p.foguete !== f) return; const d = (this.seco - antes) / U; f.wet = d >= 0 ? abastece(f.wet, d).wet + Math.max(0, d - abastece(f.wet, d).postos) * U : alivia(f.wet, -d) ?? this.seco; if (f.wet < this.seco) f.wet = this.seco; }
   tira(k, id) { this.ajusta(() => { const s = this.p[k]; s.cartas.splice(s.cartas.findIndex(c => c.id === id), 1); }); }
-  limpa(k) { const s = this.p[k]; if (k !== 'leo' && s && !s.cartas.length && !s.ft) { if (k === 'foguete' && passos(s.wet, this.seco)) this.diz('O combustível que restava se perde com o foguete.', { k: 'agua' }); this.p[k] = null; } }
+  limpa(k) { const s = this.p[k]; if (k !== 'leo' && s && !s.cartas.length && !s.ft && !s.iso) { if (k === 'foguete' && passos(s.wet, this.seco)) this.diz('O combustível que restava se perde com o foguete.', { k: 'agua' }); this.p[k] = null; } }
   cria(k, no) { this.p[k] ??= k === 'foguete' ? { no, cartas: [], ft: 0, wet: U, cor: 'agua' } : { no, cartas: [], ft: 0 }; return this.p[k]; }
   /** Para onde algo que está em `no` pode ir: stacks que já estão aqui e vagas livres. */
   destinos(no, menos) { return ['leo', 'foguete', 'posto1', 'posto2'].filter((k, i, l) => k !== menos && (this.p[k] ? this.p[k].no === no : k !== 'leo' && !(k === 'posto2' && !this.p.posto1 && l.includes('posto1') && menos !== 'posto1'))); }
@@ -177,15 +198,15 @@ export class Campanha extends Nucleo {
     const l = [], M = this.M, f = this.p.foguete;
     for (const k in this.p) {
       const s = this.p[k]; if (!s) continue; const ds = this.destinos(s.no, k);
-      for (const c of s.cartas) for (const d of ds) l.push({ k: 'carta', id: c.id, de: k, para: d, risco: !!(s.glitch || this.p[d]?.glitch), texto: `${this.face(c).nome}: ${PILHAS[k]} → ${PILHAS[d]}` });
-      if (s.ft) { for (const d of ds) for (let n = 1; n <= s.ft; n++) l.push({ k: 'ft', de: k, para: d, n, texto: `${tanques(n)}: ${PILHAS[k]} → ${PILHAS[d]}` }); if (f && f.no === s.no) for (let n = 1, m = Math.min(s.ft, k === 'foguete' ? s.ft : Math.floor((MAX_WET - f.wet) / U)); n <= m; n++) l.push({ k: 'encher', de: k, n, texto: `Abastecer: ${tanques(n)} de ${PILHAS[k]}` }); }
-      for (const c of s.cartas) if (c.id !== this.crew.id) l.push({ k: 'decom', de: k, id: c.id, texto: `Decommission: ${this.face(c).nome} volta para a mão` });
+      for (const c of s.cartas) if (this.podeSair(k, c)) for (const d of ds) if (this.cabe(d, this.face(c).massa, s.no, c)) l.push({ k: 'carta', id: c.id, de: k, para: d, risco: !!(s.glitch || this.p[d]?.glitch), texto: `${this.face(c).nome}: ${PILHAS[k]} → ${PILHAS[d]}` });
+      for (const [q, iso, nome] of [[s.ft, undefined, tanques], [s.iso || 0, true, n => `${tanques(n)} de isótopo`]]) if (q) { const x = iso ? { iso } : {}; for (const d of ds) for (let n = 1; n <= q && this.cabe(d, n, s.no); n++) l.push({ k: 'ft', de: k, para: d, n, ...x, texto: `${nome(n)}: ${PILHAS[k]} → ${PILHAS[d]}` }); if (f && f.no === s.no) for (let n = 1, m = Math.min(q, k === 'foguete' ? q : Math.floor((MAX_WET - f.wet) / U)); n <= m; n++) l.push({ k: 'encher', de: k, n, ...x, texto: `Abastecer: ${nome(n)} de ${PILHAS[k]}` }); }
+      for (const c of s.cartas) if (c.id !== this.crew.id && this.podeSair(k, c, true)) l.push({ k: 'decom', de: k, id: c.id, texto: `Decommission: ${this.face(c).nome} volta para a mão` });
     }
     if (f) {
       const ps = this.passosTanque; for (let n = 1; n <= ps; n++) l.push({ k: 'alijar', n, texto: `Alijar ${plural(n, 'passo', 'passos')} de combustível` });
-      if (f.cor === 'agua') for (let n = 1; ; n++) { const w = alivia(f.wet, n); if (w === null || w < this.seco) break; for (const d of ['foguete', ...this.destinos(f.no, 'foguete')]) l.push({ k: 'esvaziar', para: d, n, texto: `${tanques(n)} do tanque → ${PILHAS[d]}` }); }
+      if (f.cor !== 'terra') for (let n = 1; ; n++) { const w = alivia(f.wet, n); if (w === null || w < this.seco) break; for (const d of ['foguete', ...this.destinos(f.no, 'foguete')]) if (this.cabe(d, n, f.no)) l.push({ k: 'esvaziar', para: d, n, ...(f.cor === 'iso' ? { iso: true } : {}), texto: `${tanques(n)}${f.cor === 'iso' ? ' de isótopo' : ''} do tanque → ${PILHAS[d]}` }); }
       for (const d of ['posto1', 'posto2']) if (this.p[d]) l.push({ k: 'trocar', com: d, texto: `Trocar o Foguete com o ${PILHAS[d]}` });
-      for (const c of f.cartas) if (c.id !== this.crew.id && (f.cartas.length > 1 || f.ft) && this.face(c).massa > 0 && this.seco > U) l.push({ k: 'fogg', id: c.id, texto: `Moer ${this.face(c).nome} como combustível de terra` });
+      for (const c of f.cartas) if (c.id !== this.crew.id && (f.cartas.length > 1 || f.ft || f.iso) && this.face(c).massa > 0 && this.seco > U) l.push({ k: 'fogg', id: c.id, texto: `Moer ${this.face(c).nome} como combustível de terra` });
       const m = this.motores().find(x => x.tri.cor === 'terra' && !x.motivo), lugar = M.nos[f.no].site && (this.fabricas.has(f.no) || this.platsDe('foguete').length > 0), lua = this.priv === 'mooncable' && f.no === M.leo;
       if (m && f.wet < MAX_WET && !this.moveu && (lugar || lua)) { const crew = this.motores().filter(x => x.tri.cor === 'terra').every(x => x.humano), lim = lugar && !crew ? 31 : crew ? 1 : 7; if ((lugar && !crew) || !this.usos.has('terra')) for (let n = 1; n <= Math.min(lim, Math.floor((MAX_WET - f.wet) / U)); n++) l.push({ k: 'terra', n, texto: `Encher com terra: ${tanques(n)}` }); }
       if (!this.moveu) for (const m2 of this.motores()) if (!m2.motivo) l.push({ k: 'motor', id: m2.id, ab: m2.ab, km: m2.k, texto: `Ligar ${m2.nome}${m2.nomes?.length ? ` com ${m2.nomes.join(', ')}` : ''}${m2.ab ? ' e afterburn' : ''}` });
@@ -202,16 +223,18 @@ export class Campanha extends Nucleo {
     return l;
   }
   faz_motor(r) { this.motor = { id: r.id, ab: r.ab, k: r.km }; }
-  faz_carta(r) { const s = this.p[r.de], c = s.cartas.find(x => x.id === r.id), novo = !this.p[r.para]; this.tira(r.de, r.id); this.cria(r.para, s.no); this.ajusta(() => this.p[r.para].cartas.push(c)); if (novo && r.para === 'foguete') { this.p.foguete.wet = this.seco; } this.limpa(r.de); this.ligaSozinho(); this.diz(`${this.face(c).nome}: ${PILHAS[r.de]} → ${PILHAS[r.para]}${novo ? ' (stack novo)' : ''}.`, { k: 'carga' }); this.tickerTape(); }
+  faz_carta(r) { const s = this.p[r.de], c = s.cartas.find(x => x.id === r.id), novo = !this.p[r.para]; this.tira(r.de, r.id); this.cria(r.para, r.no ?? s.no); this.ajusta(() => this.p[r.para].cartas.push(c)); if (novo && r.para === 'foguete') { this.p.foguete.wet = this.seco; } this.limpa(r.de); this.ligaSozinho(); this.diz(`${this.face(c).nome}: ${PILHAS[r.de]} → ${PILHAS[r.para]}${novo ? ' (stack novo)' : ''}.`, { k: 'carga' }); this.tickerTape(); }
   /** Deixa ligado o motor que sobrar, para quem joga não ter de escolher quando só há um. */
   ligaSozinho() { const l = this.motores(); if (!l.some(m => mesmoMotor(m, this.motor) && !m.motivo)) { const m = l.find(x => !x.motivo) ?? l[0]; this.motor = m ? { id: m.id, ab: m.ab, k: m.k } : null; } }
-  faz_ft(r) { const s = this.p[r.de], no = s.no, novo = !this.p[r.para]; this.ajusta(() => { s.ft -= r.n; }); this.cria(r.para, no); this.ajusta(() => { this.p[r.para].ft += r.n; }); if (novo && r.para === 'foguete') this.p.foguete.wet = this.seco; this.limpa(r.de); this.diz(`${tanques(r.n)}: ${PILHAS[r.de]} → ${PILHAS[r.para]}.`, { k: 'carga' }); }
-  faz_encher(r) { const f = this.p.foguete, s = this.p[r.de], misto = f.cor === 'terra' && this.passosTanque > 0; if (r.de === 'foguete') s.ft -= r.n; else { s.ft -= r.n; f.wet = abastece(f.wet, r.n).wet; } if (!misto) f.cor = 'agua'; this.limpa(r.de); this.diz(`Abasteceu ${tanques(r.n)}${r.de === 'leo' ? ` (${aquas(r.n)})` : ''}: Wet Mass ${escreve(f.wet)}, ${plural(this.passosTanque, 'passo', 'passos')} de combustível.${misto ? ' Misturada com terra, a água também vira terra (F4d).' : ''}`, { k: 'agua' }); }
-  faz_esvaziar(r) { const f = this.p.foguete; if (r.para === 'foguete') f.ft += r.n; else { f.wet = alivia(f.wet, r.n); this.cria(r.para, f.no).ft += r.n; } this.diz(`${tanques(r.n)} do tanque do foguete → ${PILHAS[r.para]}.`, { k: 'agua' }); }
+  faz_ft(r) { const s = this.p[r.de], no = r.no ?? s.no, novo = !this.p[r.para], q = r.iso ? 'iso' : 'ft'; this.ajusta(() => { s[q] -= r.n; }); this.cria(r.para, no); this.ajusta(() => { this.p[r.para][q] = (this.p[r.para][q] || 0) + r.n; }); if (novo && r.para === 'foguete') this.p.foguete.wet = this.seco; this.limpa(r.de); this.diz(`${tanques(r.n)}${r.iso ? ' de isótopo' : ''}: ${PILHAS[r.de]} → ${PILHAS[r.para]}.`, { k: 'carga' }); }
+  /** A cor do tanque depois de pôr um combustível. Devolve o aviso da mistura, se houve. */
+  mistura(cor) { const f = this.p.foguete, velha = f.cor; if (!this.passosTanque || velha === cor) { f.cor = cor; return ''; } f.cor = GRAU[Math.min(GRAU.indexOf(velha), GRAU.indexOf(cor))]; return velha === 'terra' ? ' Misturada com terra, a água também vira terra (F4d).' : ` Misturado, o tanque inteiro virou ${CORES_COMB[f.cor]} (F4d).`; }
+  faz_encher(r) { const f = this.p.foguete, s = this.p[r.de], misto = this.mistura(r.iso ? 'iso' : 'agua'); s[r.iso ? 'iso' : 'ft'] -= r.n; if (r.de !== 'foguete') f.wet = abastece(f.wet, r.n).wet; this.limpa(r.de); this.diz(`Abasteceu ${tanques(r.n)}${r.iso ? ' de isótopo' : ''}${r.de === 'leo' ? ` (${aquas(r.n)})` : ''}: Wet Mass ${escreve(f.wet)}, ${plural(this.passosTanque, 'passo', 'passos')} de combustível.${misto}`, { k: 'agua' }); }
+  faz_esvaziar(r) { const f = this.p.foguete, q = r.iso ? 'iso' : 'ft', s = r.para === 'foguete' ? f : this.cria(r.para, f.no); if (s !== f) f.wet = alivia(f.wet, r.n); s[q] = (s[q] || 0) + r.n; this.diz(`${tanques(r.n)}${r.iso ? ' de isótopo' : ''} do tanque do foguete → ${PILHAS[r.para]}.`, { k: 'agua' }); }
   faz_alijar(r) { const f = this.p.foguete; f.wet = gasta(f.wet, this.seco, r.n); this.diz(`Alijou ${plural(r.n, 'passo', 'passos')}: Wet Mass ${escreve(f.wet)}.`, { k: 'agua' }); }
-  faz_terra(r) { const f = this.p.foguete, misto = f.cor === 'agua' && this.passosTanque > 0; f.wet = abastece(f.wet, r.n).wet; f.cor = 'terra'; this.usos.add('terra'); this.diz(`Encheu ${tanques(r.n)} de terra, de graça (G1c). Wet Mass ${escreve(f.wet)}.${misto ? ' A água do tanque virou terra (F4d).' : ''}`, { k: 'agua' }); }
+  faz_terra(r) { const f = this.p.foguete, misto = f.cor !== 'terra' && this.passosTanque > 0 && f.cor; f.wet = abastece(f.wet, r.n).wet; f.cor = 'terra'; this.usos.add('terra'); this.diz(`Encheu ${tanques(r.n)} de terra, de graça (G1c). Wet Mass ${escreve(f.wet)}.${misto ? ` ${misto === 'iso' ? 'O isótopo' : 'A água'} do tanque virou terra (F4d).` : ''}`, { k: 'agua' }); }
   faz_fogg(r) { const f = this.p.foguete, w = f.wet, c = f.cartas.find(x => x.id === r.id); this.tira('foguete', r.id); this.mao.push(r.id); f.wet = w; f.cor = 'terra'; this.ligaSozinho(); this.diz(`${this.face(c).nome} foi moída e virou combustível de terra (G2c). A carta volta para a mão.`, { k: 'agua' }); }
-  faz_trocar(r) { const f = this.p.foguete, o = this.p[r.com]; if (passos(f.wet, this.seco)) this.diz('O combustível do tanque se perde na troca (G1e).', { k: 'agua' }); this.p.foguete = { no: o.no, cartas: o.cartas, ft: o.ft, cor: 'agua', wet: U, ...(o.glitch ? { glitch: true } : {}) }; this.p.foguete.wet = this.seco; this.p[r.com] = { no: f.no, cartas: f.cartas, ft: f.ft, ...(f.glitch ? { glitch: true } : {}) }; this.ligaSozinho(); this.diz(`Foguete e ${PILHAS[r.com]} trocaram de lugar.`, { k: 'carga' }); }
+  faz_trocar(r) { const f = this.p.foguete, o = this.p[r.com]; if (passos(f.wet, this.seco)) this.diz('O combustível do tanque se perde na troca (G1e).', { k: 'agua' }); this.p.foguete = { no: o.no, cartas: o.cartas, ft: o.ft, ...(o.iso ? { iso: o.iso } : {}), cor: 'agua', wet: U, ...(o.glitch ? { glitch: true } : {}) }; this.p.foguete.wet = this.seco; this.p[r.com] = { no: f.no, cartas: f.cartas, ft: f.ft, ...(f.iso ? { iso: f.iso } : {}), ...(f.glitch ? { glitch: true } : {}) }; this.ligaSozinho(); this.diz(`Foguete e ${PILHAS[r.com]} trocaram de lugar.`, { k: 'carga' }); }
   faz_decom(r) { const c = this.p[r.de].cartas.find(x => x.id === r.id); this.volta(r.de, c); this.limpa(r.de); this.ligaSozinho(); this.diz(`${this.face(c).nome} voltou para a mão (E7).`, { k: 'carga' }); }
   faz_descartar(r) { this.mao.splice(this.mao.indexOf(r.id), 1); const c = this.carta.get(r.id); this.baralhos[c.tipo].push(r.id); this.diz(`${c.f.nome} foi para o fundo do baralho (G6).`, { k: 'carga' }); }
   faz_gloria(r) { const c = this.p[this.crewEm()].cartas.find(x => x.id === this.crew.id); c.gloria = r.zona; this.glorias.delete(r.zona); this.diz(`A Crew pegou a glória de ${ZONAS[r.zona]}: 1 VP aqui, ${this.dados.rfg.glorias[r.zona]} VP se voltar a LEO (G5).`, { k: 'cumpriu' }); }
@@ -224,12 +247,12 @@ export class Campanha extends Nucleo {
     const l = [], M = this.M, ja = this.operou, op = (pode, o, motivo, regra) => pode && !ja ? l.push(o) : nao.push({ ...o, motivo: ja ? JA : motivo, regra: ja ? 'D1b' : regra });
     op(true, { k: 'renda', texto: 'Income: receber 1 Aqua' });
     for (const t of this.tipos) { const topo = this.baralhos[t][0], q = this.pesquisa(t), cheia = this.mao.length >= 4 && this.priv !== 'skunkworks'; op(topo && !cheia && !q.motivo, { k: 'pesquisar', tipo: t, id: topo, ids: q.ids, custo: q.custo, texto: `Research: ${topo ? this.carta.get(topo).f.nome : 'baralho vazio'}${q.ids.length > 1 ? ` e mais ${q.ids.length - 1}` : ''}${q.custo ? `, por ${aquas(q.custo)}` : ''}` }, topo ? !cheia ? q.motivo : `Com ${this.mao.length} cartas na mão, você não pode abrir leilão. O limite é ter no máximo 3 antes de pesquisar: venda, lance ou descarte uma.` : 'Não há mais cartas deste tipo no baralho.', 'I2a'); }
-    const pretas = this.p.leo.cartas.filter(c => c.lado === 'v' && c.id !== this.crew.id); for (const id of this.mao) op(true, { k: 'vender', id, v: 3, texto: `Free Market: vender ${this.carta.get(id).f.nome} por 3 Aquas` });
+    const pretas = this.p.leo.cartas.filter(c => c.lado === 'v' && c.id !== this.crew.id && this.carta.get(c.id).esp !== 'any'); for (const id of this.mao) op(true, { k: 'vender', id, v: 3, texto: `Free Market: vender ${this.carta.get(id).f.nome} por 3 Aquas` });
     for (const c of pretas) { const x = this.carta.get(c.id); op(true, { k: 'vender', id: c.id, leo: true, v: this.preco(x.esp), texto: `Free Market: vender ${x.v.nome} por ${this.preco(x.esp)} Aquas` }); } if (!this.mao.length && !pretas.length) op(false, { k: 'vender', texto: 'Free Market: vender uma carta' }, 'Você não tem carta na mão nem carta preta em LEO.', 'I3');
-    const leves = this.mao.filter(id => this.carta.get(id).f.massa <= this.aquas); op(leves.length, { k: 'boost', texto: 'Boost: lançar cartas da mão para LEO' }, this.mao.length ? `O lançamento custa 1 Aqua por ponto de massa. A carta mais leve da mão pesa ${Math.min(...this.mao.map(id => this.carta.get(id).f.massa))}, e você tem ${aquas(this.aquas)}.` : 'Você não tem cartas na mão.', 'I4');
+    const lanca = this.lancaveis(), leves = lanca.filter(id => this.carta.get(id).f.massa <= this.aquas); op(leves.length, { k: 'boost', texto: 'Boost: lançar cartas da mão para LEO' }, lanca.length ? `O lançamento custa 1 Aqua por ponto de massa. A carta mais leve da mão pesa ${Math.min(...lanca.map(id => this.carta.get(id).f.massa))}, e você tem ${aquas(this.aquas)}.` : this.mao.length ? 'As cartas da sua mão não têm lado branco: só nascem no espaço, por ET Production.' : 'Você não tem cartas na mão.', 'I4');
     const sites = [...new Set(Object.values(this.p).filter(s => s && M.nos[s.no].site).map(s => s.no))];
     for (const no of sites) this.opsDoSite(no, op); this.raios(op, sites); if (!sites.length) { const t = 'Nenhum stack seu está num site. Os sites são os hexágonos pretos do mapa.'; op(false, { k: 'isru', texto: 'ISRU Refuel' }, t, 'I5a'); if (!l.some(o => o.k === 'prospectar')) op(false, { k: 'prospectar', texto: 'Prospect' }, t, 'I6'); op(false, { k: 'industrializar', texto: 'Industrialize' }, t, 'I7'); }
-    for (const no of this.fabricas.keys()) { const s = M.nos[no].site, vagas = this.destinos(no); op(vagas.length, { k: 'refino', no, texto: `Factory Refuel em ${s.nome}: 7 tanques` }, 'Não há stack aqui nem vaga para um posto novo.', 'I5b'); for (const id of this.mao) { const c = this.carta.get(id); if (c.esp === s.tipo) op(vagas.length, { k: 'produzir', id, no, texto: `ET Production: ${c.v.nome} em ${s.nome}` }, 'Não há stack aqui nem vaga para um posto novo.', 'I8'); } if (!this.mao.some(id => this.carta.get(id).esp === s.tipo)) op(false, { k: 'produzir', no, texto: `ET Production em ${s.nome}` }, `Esta fábrica só produz cartas de tipo ${s.tipo}, e você não tem nenhuma na mão.`, 'I8a'); this.entregas(no, op); }
+    for (const no of this.fabricas.keys()) { const s = M.nos[no].site; op(this.vagas(no, 7).length, { k: 'refino', no, texto: `Factory Refuel em ${s.nome}: 7 tanques` }, 'Não há stack aqui nem vaga para um posto novo.', 'I5b'); for (const id of this.mao) { const c = this.carta.get(id); if (this.produzAqui(c, s)) op(this.vagas(no, c.v.massa, c).length, { k: 'produzir', id, no, texto: `ET Production: ${c.v.nome} em ${s.nome}` }, 'Não há stack aqui nem vaga para um posto novo.', 'I8'); } if (!this.mao.some(id => this.produzAqui(this.carta.get(id), s))) op(false, { k: 'produzir', no, texto: `ET Production em ${s.nome}` }, `Esta fábrica só produz cartas de tipo ${s.tipo}, e você não tem nenhuma na mão.`, 'I8a'); this.entregas(no, op); }
     const f = this.p.foguete, n = f && M.nos[f.no].perigo === 'aerobrake' && this.ligado(); if (n && f.cartas.some(c => this.face(c).pac)) { const q = Math.floor(5 - n.consumo); op(!n.motivo && q > 0, { k: 'ar', n: q, texto: `Air-Eater: sugar ${tanques(q)} da atmosfera` }, n.motivo || 'O motor ligado gasta demais: o ganho é 5 menos o consumo dele.', 'I5c'); }
     if (ja) { const v = new Map(nao.filter(o => o.motivo === JA).map(o => [o.k, o])); for (let i = nao.length - 1; i >= 0; i--) if (nao[i].motivo === JA && v.get(nao[i].k) !== nao[i]) nao.splice(i, 1); }
     const gratis = this.industrias().filter(x => this.temAqui(x.no, 'jellybots')); if (ja) l.push(...gratis.map(x => ({ ...x, livre: true, texto: x.texto + ' (ação livre)' })));
@@ -244,7 +267,7 @@ export class Campanha extends Nucleo {
     if (serve.length && livre) { const p = serve.find(x => x.tipos.includes('buggy')) ?? serve[0]; op(true, { k: 'prospectar', no, id: p.c.id, texto: `Prospect${onde} com ${this.face(p.c).nome}` }); }
     else if (!raio.length || !livre) op(false, { k: 'prospectar', no, texto: `Prospect${onde}` }, this.claims.has(no) ? 'O site já é seu.' : this.busted.has(no) ? 'O site está Busted: já foi prospectado sem sucesso, e não há segunda chance.' : m ? `O melhor ISRU aqui é ${m.isru}, e o site tem ${plural(ag, 'gota', 'gotas')}. O ISRU precisa ser menor ou igual às gotas.` : this.semPlat(no), 'I6');
     if (this.busted.has(no) && this.temAqui(no, 'revival')) op(s.tam >= 2, { k: 'reviver', no, texto: `Mine Revival${onde}` }, 'O site precisa ter tamanho 2 ou mais.', 'RF035');
-    const ind = this.industrias().filter(x => x.no === no); if (ind.length) for (const x of ind) op(true, x); else { const faz = t => this.aqui(no).flatMap(k => this.p[k].cartas).filter(c => this.carta.get(c.id).tipo === t); op(false, { k: 'industrializar', no, texto: `Industrialize${onde}` }, this.semIndustria?.(no) ?? (this.fabricas.has(no) ? 'Já há uma fábrica aqui.' : this.fabricas.size >= 7 ? 'Suas 7 fábricas já estão no mapa.' : !this.claims.has(no) ? 'Primeiro você precisa de uma Claim neste site: prospecte.' : `Falta aqui ${[!faz('robonaut').length && 'um robonaut', !faz('refinery').length && 'uma refinery'].filter(Boolean).join(' e ')}. A Crew não serve de robonaut.`), 'I7'); }
+    const ind = this.industrias().filter(x => x.no === no); if (ind.length) for (const x of ind) op(true, x); else { const faz = t => this.aqui(no).flatMap(k => this.p[k].cartas).filter(c => this.carta.get(c.id).tipo === t); op(false, { k: 'industrializar', no, texto: `Industrialize${onde}` }, this.semIndustria?.(no) ?? (this.fabricas.has(no) ? 'Já há uma fábrica aqui.' : this.cubos >= 7 ? 'Suas 7 fábricas já estão no mapa.' : !this.claims.has(no) ? 'Primeiro você precisa de uma Claim neste site: prospecte.' : `Falta aqui ${[!faz('robonaut').length && 'um robonaut', !faz('refinery').length && 'uma refinery'].filter(Boolean).join(' e ')}. A Crew não serve de robonaut.`), 'I7'); }
   }
   /** Raygun: alcança os sites ao lado, mesmo de uma órbita. */
   raios(op, sites) {
@@ -254,7 +277,7 @@ export class Campanha extends Nucleo {
     }
   }
   industrias() {
-    const l = []; for (const no of this.claims) { if (this.fabricas.has(no) || this.fabricas.size >= 7) continue; const cs = this.aqui(no).flatMap(k => this.p[k].cartas.map(c => ({ c, k, t: this.carta.get(c.id).tipo }))), rb = cs.filter(x => x.t === 'robonaut'), rf = cs.filter(x => x.t === 'refinery');
+    const l = []; for (const no of this.claims) { if (this.fabricas.has(no) || this.cubos >= 7) continue; const cs = this.aqui(no).flatMap(k => this.p[k].cartas.map(c => ({ c, k, t: this.carta.get(c.id).tipo }))), rb = cs.filter(x => x.t === 'robonaut'), rf = cs.filter(x => x.t === 'refinery');
       for (const f of rf) { const semRobo = this.face(f.c).hab === 'arcology' && this.M.nos[no].z <= 2; for (const r of semRobo ? [null] : rb) l.push({ k: 'industrializar', no, robo: r?.c.id ?? null, ref: f.c.id, texto: `Industrialize em ${this.nome(no)}: ${[r && this.face(r.c).nome, this.face(f.c).nome].filter(Boolean).join(' + ')}` }); } } return l;
   }
   entregas(no, op) { const s = this.M.nos[no].site, custo = 2 * Math.abs(this.M.nos[no].z - 2) + (s.tam >= 6 ? 1 : 0); for (const k of this.aqui(no)) for (const c of this.p[k].cartas) op(this.p[k].ft >= custo, { k: 'entregar', de: k, id: c.id, custo, texto: `Delivery: ${this.face(c).nome} de ${s.nome} a LEO por ${tanques(custo)}` }, `A entrega custa ${tanques(custo)} no mesmo stack (2 por zona até a Terra${s.tam >= 6 ? ', +1 por ser de tamanho 6 ou mais' : ''}), e ele tem ${this.p[k].ft}.`, 'I9'); }
@@ -265,7 +288,7 @@ export class Campanha extends Nucleo {
   nomeDe(id, peso) { return this.carta.get(id).f.nome + (peso ? ` (${peso === 'p' ? 'pesado' : 'leve'})` : ''); }
   * op_boost() {
     const vai = [], igual = (a, b) => a.id === b.id && a.peso === b.peso; for (;;) {
-      const custo = vai.reduce((a, x) => a + this.massaDe(x.id, x.peso), 0), resto = this.aquas - custo, l = this.mao.flatMap(id => this.formas(id).map(peso => ({ id, peso, m: this.massaDe(id, peso), v: vai.some(x => igual(x, { id, peso })), outro: vai.find(x => x.id === id && x.peso !== peso) }))).map(x => ({ ...x, cabe: x.m <= resto + (x.outro ? this.massaDe(x.id, x.outro.peso) : 0) }));
+      const custo = vai.reduce((a, x) => a + this.massaDe(x.id, x.peso), 0), resto = this.aquas - custo, l = this.lancaveis().flatMap(id => this.formas(id).map(peso => ({ id, peso, m: this.massaDe(id, peso), v: vai.some(x => igual(x, { id, peso })), outro: vai.find(x => x.id === id && x.peso !== peso) }))).map(x => ({ ...x, cabe: x.m <= resto + (x.outro ? this.massaDe(x.id, x.outro.peso) : 0) }));
       const nao = l.filter(x => !x.v && !x.cabe).map(x => ({ k: 'boost', id: x.id, texto: this.nomeDe(x.id, x.peso), motivo: `Pesa ${x.m}, e sobram ${aquas(resto)}.`, regra: 'I4' }));
       const r = yield* this.escolhe('Boost: quais cartas vão para LEO?', [...l.filter(x => x.v || x.cabe).map(x => ({ k: 'boost', id: x.id, peso: x.peso, sim: x.v, texto: `${x.v ? 'Tirar' : 'Pôr'} ${this.nomeDe(x.id, x.peso)}` })), ...(vai.length ? [{ k: 'pronto', texto: `Lançar por ${aquas(custo)}`, pri: true }] : []), { k: 'desiste', texto: 'Cancelar', passa: true }], { sempre: true, k: 'boost', vai: vai.map(x => x.id), custo, nao });
       if (r.k === 'desiste') return; if (r.k === 'pronto') { this.operou = true; this.p.leo.ft -= custo; for (const x of vai) { this.mao.splice(this.mao.indexOf(x.id), 1); this.p.leo.cartas.push({ id: x.id, lado: 'f', ...(x.peso ? { peso: x.peso } : {}) }); } this.diz(`Boost: ${vai.map(x => this.nomeDe(x.id, x.peso)).join(', ')} em LEO por ${aquas(custo)}.`, { k: 'dinheiro' }); if (this.priv === 'launchfees') { this.p.leo.ft++; this.diz('Launch Fees: +1 Aqua.', { k: 'dinheiro' }); } return; }
@@ -273,10 +296,10 @@ export class Campanha extends Nucleo {
     }
   }
   /** Onde guardar os tanques feitos em `no`. */
-  * guardaAgua(no, n, oque) {
-    const ds = this.destinos(no), f = this.p.foguete, l = [...(f?.no === no && f.wet < MAX_WET ? [{ k: 'guardar', d: 'tanque', texto: 'No tanque do foguete, como combustível' }] : []), ...ds.map(d => ({ k: 'guardar', d, texto: `Como carga: ${PILHAS[d]}${this.p[d] ? '' : ' (novo)'}` }))];
+  * guardaAgua(no, n, oque, iso) {
+    const ds = this.vagas(no, n), f = this.p.foguete, l = [...(f?.no === no && f.wet < MAX_WET ? [{ k: 'guardar', d: 'tanque', texto: 'No tanque do foguete, como combustível' }] : []), ...ds.map(d => ({ k: 'guardar', d, texto: `Como carga: ${PILHAS[d]}${this.p[d] ? '' : ' (novo)'}` }))];
     const r = yield* this.escolhe(`${tanques(n)}: onde guardar?`, l, { k: 'guardar' }); if (!r) { this.diz('Não havia onde guardar a água.', { k: 'agua' }); return; }
-    if (r.d === 'tanque') { const a = abastece(f.wet, n), misto = f.cor === 'terra' && this.passosTanque > 0; f.wet = a.wet; if (!misto) f.cor = 'agua'; this.diz(`${oque}: +${tanques(a.postos)} no tanque. Wet Mass ${escreve(f.wet)}.`, { k: 'agua' }); } else { const novo = !this.p[r.d]; this.cria(r.d, no); this.ajusta(() => { this.p[r.d].ft += n; }); if (novo && r.d === 'foguete') this.p.foguete.wet = this.seco; this.diz(`${oque}: +${tanques(n)} no ${PILHAS[r.d]}.`, { k: 'agua' }); }
+    if (r.d === 'tanque') { const a = abastece(f.wet, n); this.mistura(iso ? 'iso' : 'agua'); f.wet = a.wet; this.diz(`${oque}: +${tanques(a.postos)} no tanque. Wet Mass ${escreve(f.wet)}.`, { k: 'agua' }); } else { const novo = !this.p[r.d]; this.cria(r.d, no); this.ajusta(() => { const q = iso ? 'iso' : 'ft'; this.p[r.d][q] = (this.p[r.d][q] || 0) + n; }); if (novo && r.d === 'foguete') this.p.foguete.wet = this.seco; this.diz(`${oque}: +${tanques(n)} no ${PILHAS[r.d]}.`, { k: 'agua' }); }
   }
   * op_isru(r) { this.operou = true; yield* this.guardaAgua(r.no, r.n, `ISRU Refuel em ${this.nome(r.no)}`); }
   * op_refino(r) { this.operou = true; yield* this.guardaAgua(r.no, 7, `Factory Refuel em ${this.nome(r.no)}`); }
@@ -304,7 +327,7 @@ export class Campanha extends Nucleo {
     if (MAR(s.nome)) this.feito('fabrica', 'construir uma fábrica em Marte'); if (this.priv === 'taxes') { this.p.leo.ft++; this.diz('Taxes: +1 Aqua.', { k: 'dinheiro' }); }
     if ((hab === 'girdle' && s.tam >= 8 && !s.atm) || (hab === 'ionosat' && s.atm)) { this.powersatSempre = true; this.diz('Você ganhou o Powersat para sempre: +1 de thrust nos motores com push.', { k: 'cumpriu' }); } else if (s.push) this.diz('Este site tem o ícone push: a fábrica dele dá Powersat (B7a).', { k: 'cumpriu' });
   }
-  * op_produzir(r) { const c = this.carta.get(r.id), d = yield* this.escolhe(`${c.v.nome}: em que stack?`, this.destinos(r.no).flatMap(d => this.formas(r.id).map(peso => ({ k: 'guardar', d, peso, texto: `${PILHAS[d]}${this.p[d] ? '' : ' (novo)'}${peso ? `, lado ${peso === 'p' ? 'pesado' : 'leve'}` : ''}` }))), { k: 'guardar' }); this.operou = true; this.mao.splice(this.mao.indexOf(r.id), 1); const novo = !this.p[d.d]; this.cria(d.d, r.no); this.ajusta(() => this.p[d.d].cartas.push({ id: r.id, lado: 'v', ...(d.peso ? { peso: d.peso } : {}) })); if (novo && d.d === 'foguete') this.p.foguete.wet = this.seco; this.ligaSozinho(); this.diz(`ET Production: ${c.v.nome}, lado preto, no ${PILHAS[d.d]} em ${this.nome(r.no)} (I8).`, { k: 'cumpriu' }); }
+  * op_produzir(r) { const c = this.carta.get(r.id), d = yield* this.escolhe(`${c.v.nome}: em que stack?`, this.vagas(r.no, c.v.massa, c).flatMap(d => this.formas(r.id).map(peso => ({ k: 'guardar', d, peso, texto: `${PILHAS[d]}${this.p[d] ? '' : ' (novo)'}${peso ? `, lado ${peso === 'p' ? 'pesado' : 'leve'}` : ''}` }))), { k: 'guardar' }); this.operou = true; this.mao.splice(this.mao.indexOf(r.id), 1); const novo = !this.p[d.d]; this.cria(d.d, r.no); this.ajusta(() => this.p[d.d].cartas.push({ id: r.id, lado: 'v', ...(d.peso ? { peso: d.peso } : {}) })); if (novo && d.d === 'foguete') this.p.foguete.wet = this.seco; this.ligaSozinho(); this.diz(`ET Production: ${c.v.nome}, lado preto, no ${PILHAS[d.d]} em ${this.nome(r.no)} (I8).`, { k: 'cumpriu' }); }
   * op_entregar(r) { const c = this.p[r.de].cartas.find(x => x.id === r.id); this.operou = true; this.ajusta(() => { this.p[r.de].ft -= r.custo; }); this.tira(r.de, r.id); this.p.leo.cartas.push(c); this.limpa(r.de); this.ligaSozinho(); this.diz(`Delivery: ${this.face(c).nome} chegou a LEO por ${tanques(r.custo)} (I9).`, { k: 'carga' }); this.tickerTape(); }
 
   // ---------- pontos (M2) ----------

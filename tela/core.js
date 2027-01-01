@@ -4,7 +4,7 @@ import { plural, num } from '../motor/voo.js';
 import { porque, cadeias, pedidoTxt, REATOR, GERADOR } from '../motor/cadeia.js';
 import { kpi } from '../motor/core.js';
 
-export const SEASON = { blue: 'azul', yellow: 'amarela', red: 'vermelha' }, UM = { thruster: 'um thruster', robonaut: 'um robonaut', refinery: 'uma refinery', reactor: 'um reator', generator: 'um gerador', radiator: 'um radiador' };
+export const SEASON = { blue: 'azul', yellow: 'amarela', red: 'vermelha' }, UM = { thruster: 'um thruster', robonaut: 'um robonaut', refinery: 'uma refinery', reactor: 'um reator', generator: 'um gerador', radiator: 'um radiador', gw: 'um GW Thruster', freighter: 'um Freighter' };
 const lista = l => l.length > 1 ? `${l.slice(0, -1).join(', ')} e ${l.at(-1)}` : l[0] ?? '', CINCO = { blue: ['Anarchy', 'até o azul acabar, sua Crew troca o privilégio por Felonious'], yellow: ['Budget Cuts', 'você descarta 1 carta da mão'], red: ['Solar Flare', 'um dado de força derruba cartas de Rad-Hard baixa no espaço aberto; no chão e em LEO você está a salvo'] };
 
 // ---------- cartas ----------
@@ -24,8 +24,9 @@ export function lado(f) {
 /** O que esta carta faria junto das suas: funciona? falta o quê? a quem ela serve? `ids` são as que vêm com ela na pesquisa. */
 export function comAsMinhas(P, c, ids = [c.id]) {
   const tenho = minhas(P), novas = ids.filter(id => !tenho.some(x => x.id === id)).map(id => ({ id, f: P.face({ id, lado: 'f', peso: P.formas(id)[0] && 'p' }), tipo: P.carta.get(id).tipo })), todas = [...tenho, ...novas], ctx = CTX(P), anda = (l, x) => !porque(l, x.id, { ...ctx, semFrio: x.tipo === 'refinery' }), nome = id => todas.find(x => x.id === id).f.nome;
-  if (['thruster', 'robonaut', 'refinery'].includes(c.tipo)) { const f = todas.find(x => x.id === c.id).f; if (!f.pede) return { ok: true, t: 'Não pede suporte: funciona sozinha.' }; const m = porque(todas, c.id, { ...ctx, semFrio: c.tipo === 'refinery' }); if (m) return { ok: false, t: `Com as suas cartas, ainda não funciona. ${m}` }; const x = cadeias(todas, c.id, { ...ctx, semFrio: c.tipo === 'refinery' }).filter(y => y.ok).sort((a, b) => a.sup.length - b.sup.length)[0], com = [...x.sup, ...(x.radiadores ?? [])]; return { ok: true, t: com.length ? `Funciona com ${lista([...new Set(com)].map(nome))}.` : 'Funciona com o que você tem.' }; }
-  const uso = todas.filter(x => ['thruster', 'robonaut', 'refinery'].includes(x.tipo)), ganha = uso.filter(x => !anda(tenho, x) && anda(todas, x)), ja = uso.filter(x => anda(todas.filter(y => y.id !== c.id), x) && cadeias(todas, x.id, ctx).some(y => y.ids.includes(c.id))), falta = uso.filter(x => !anda(todas, x) && cadeias(todas, x.id, { ...ctx, semFrio: true }).some(y => y.ids.includes(c.id)));
+  if (c.tipo === 'freighter' && !c.f.da) return { ok: true, t: 'Não pede suporte: funciona sozinho.' };
+  if (['thruster', 'robonaut', 'refinery', 'gw'].includes(c.tipo)) { const f = todas.find(x => x.id === c.id).f; if (!f.pede) return { ok: true, t: 'Não pede suporte: funciona sozinha.' }; const m = porque(todas, c.id, { ...ctx, semFrio: c.tipo === 'refinery' }); if (m) return { ok: false, t: `Com as suas cartas, ainda não funciona. ${m}` }; const x = cadeias(todas, c.id, { ...ctx, semFrio: c.tipo === 'refinery' }).filter(y => y.ok).sort((a, b) => a.sup.length - b.sup.length)[0], com = [...x.sup, ...(x.radiadores ?? [])]; return { ok: true, t: com.length ? `Funciona com ${lista([...new Set(com)].map(nome))}.` : 'Funciona com o que você tem.' }; }
+  const uso = todas.filter(x => ['thruster', 'robonaut', 'refinery', 'gw'].includes(x.tipo)), ganha = uso.filter(x => !anda(tenho, x) && anda(todas, x)), ja = uso.filter(x => anda(todas.filter(y => y.id !== c.id), x) && cadeias(todas, x.id, ctx).some(y => y.ids.includes(c.id))), falta = uso.filter(x => !anda(todas, x) && cadeias(todas, x.id, { ...ctx, semFrio: true }).some(y => y.ids.includes(c.id)));
   if (ganha.length) return { ok: true, t: `Com ela, ${lista(ganha.map(x => x.f.nome))} ${ganha.length === 1 ? 'passa' : 'passam'} a funcionar.` }; if (falta.length) return { ok: false, t: `Serve a ${lista(falta.map(x => x.f.nome))}, mas ainda falta outra coisa.` }; if (ja.length) return { ok: true, t: `Serve a ${lista(ja.map(x => x.f.nome))}, que já ${ja.length === 1 ? 'funciona' : 'funcionam'} sem ela.` };
   return { ok: false, t: c.tipo === 'radiator' ? 'Nenhuma carta sua precisa de mais frio agora.' : uso.length ? 'Nenhuma carta sua usa este suporte.' : 'Você ainda não tem cartas que usem suportes.' };
 }
@@ -44,15 +45,15 @@ export function relogio(P) {
 }
 /** A caixa da aba O ano: o que o conselho quer e o que o Sol prepara. */
 export function situacao(P) {
-  const r = faltaVP(P), e = P.proximoEvento, aperta = P.cen.ceo && r.falta > 0 && r.anos <= 5, g = ['foguete', 'posto1', 'posto2'].filter(k => P.p[k]?.glitch), s = P.season === 'red';
+  const r = faltaVP(P), e = P.proximoEvento, aperta = P.cen.ceo && r.falta > 0 && r.anos <= 5, g = P.fora.filter(k => P.p[k]?.glitch), s = P.season === 'red';
   return el('section', { id: 'situacao' }, el('h3', {}, P.cen.ceo ? 'O conselho e o Sol' : 'O Sol'), P.cen.ceo && el('div', { class: aperta ? 'pq' : '' }, par(metaTxt(P))), par(`Season **${SEASON[P.season]}**${s ? ': Radiation Belts com +2 no dado' : ''}. ${e.ano === P.ano ? 'No fim deste ano há um evento' : `O próximo evento vem no fim do ano ${e.ano}`}: no 5 ou 6 é **${CINCO[e.season][0]}**, e ${CINCO[e.season][1]}.`), P.anarquia && par('**Anarchy:** o privilégio da sua Crew está trocado por Felonious até o azul acabar.'), g.length > 0 && par('**Glitch** à solta: ao mexer na carga ou operar com aquele stack, um dado derruba cartas de Rad-Hard igual a ele. Levar gente até lá conserta de graça.'), el('button', { class: 'link', onclick: () => relogio(P) }, 'Ver o relógio e a tabela de eventos'));
 }
 
 // ---------- Radiation Belt ----------
 /** O que um Radiation Belt faria com o foguete, com este net thrust. */
 export function cinto(P, net) {
-  const mais = P.season === 'red' ? 2 : 0, l = P.riscoCinto(net), pior = l.map((x, i) => [i + 1, x]).filter(([, x]) => x.length); if (!P.p.foguete) return 'Ao entrar, role 1 dado, tire o net thrust e some 2 na season vermelha. Cai a carta com Rad-Hard menor que o resultado (H10).';
-  return `Ao entrar: 1 dado − net thrust ${Math.max(0, net)}${mais ? ' + 2 da season vermelha' : ''}. Cai a carta com Rad-Hard menor que o resultado. ${pior.length ? `Hoje isso acontece tirando **${pior[0][0]}${pior[0][0] < 6 ? ' ou mais' : ''}**, e o primeiro a cair é ${lista(pior[0][1].map(f => f.nome))}. Não há FINAO para isto: só thrust, cartas resistentes ou outra rota.` : 'Com este foguete, **nenhum dado** derruba nada: pode passar tranquilo.'}`;
+  const mais = P.season === 'red' ? 2 : 0, l = P.riscoCinto(net), pior = l.map((x, i) => [i + 1, x]).filter(([, x]) => x.length); if (!P.naveP) return 'Ao entrar, role 1 dado, tire o net thrust e some 2 na season vermelha. Cai a carta com Rad-Hard menor que o resultado (H10).';
+  return `Ao entrar: 1 dado − net thrust ${Math.max(0, net)}${mais ? ' + 2 da season vermelha' : ''}. Cai a carta com Rad-Hard menor que o resultado. ${pior.length ? `Hoje isso acontece tirando **${pior[0][0]}${pior[0][0] < 6 ? ' ou mais' : ''}**, e o primeiro a cair é ${lista(pior[0][1].map(f => f.nome))}. Não há FINAO para isto: só thrust, cartas resistentes ou outra rota.` : 'Com esta nave, **nenhum dado** derruba nada: pode passar tranquilo.'}`;
 }
 export const riscoCintoPct = (P, net, n) => { const p = P.riscoCinto(net).filter(l => l.length).length / 6; return Math.round((1 - (1 - p) ** n) * 100); };
 export const PERDER = { glitch: 'O defeito fica no stack até alguém consertar. Prefira um que você vá usar pouco, ou de cartas com Rad-Hard variada.', explode: 'Ela volta para a mão: você só perde o que pagou para lançar.', corte: 'Ela vai para o fundo do baralho. Fique com as que formam o seu foguete.' };

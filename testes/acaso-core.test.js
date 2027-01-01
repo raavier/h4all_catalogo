@@ -9,7 +9,7 @@ export function joga(s, extra) {
   while (!P.fim && n++ < 900) {
     const g = Object.groupBy(P.pedido.opcoes.map((o, i) => [o.k, i]), x => x[0]), ks = Object.keys(g).filter(k => !['descartar', 'alijar', 'fogg', 'decom', 'virar', 'vender', 'parar', 'desiste', 'trocar'].includes(k) || ac(10) === 0), k = ks[ac(ks.length)] ?? Object.keys(g)[0]; P.responder(g[k][ac(g[k].length)][1]);
     const f = P.p.foguete, l = [...P.mao, ...Object.values(P.baralhos).flat(), ...Object.values(P.p).filter(Boolean).flatMap(x => x.cartas.map(y => y.id))]; if (f) assert(f.wet >= (P.mov ? 0 : P.seco) && Number.isFinite(f.wet), `${s}: ${P.ultima}`); assert(l.length === MEIO && new Set(l).size === MEIO, `cartas ${l.length}: ${P.ultima}`); assert(P.aquas >= 0, P.ultima); for (const k in P.p) assert(k === 'leo' || !P.p[k] || P.p[k].cartas.length || P.p[k].ft, 'stack vazio: ' + P.ultima);
-    const t = (P.pedido ? [...P.pedido.opcoes, ...(P.pedido.nao || [])].map(o => o.texto + (o.motivo ?? '') + (o.motivo !== undefined ? o.regra : '')).join() : '') + P.log.slice(-3).map(x => x.t); assert(!/undefined|NaN|null|\[object/.test(t), t.match(/.{40}(undefined|NaN|null|\[object)/)?.[0]);
+    const t = (P.pedido ? [...P.pedido.opcoes, ...(P.pedido.nao || [])].map(o => o.texto + (o.motivo ?? '') + (o.motivo !== undefined ? o.regra : '')).join() : '') + P.log.slice(-3).map(x => x.t); const ruim = t.search(/undefined|NaN|null|\[object/); assert(ruim < 0, t.slice(Math.max(0, ruim - 60), ruim + 20));
   }
   return { P, c };
 }

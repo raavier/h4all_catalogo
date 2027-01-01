@@ -6,21 +6,29 @@ export const plural = (n, um, varios) => `${typeof n === 'number' ? num(n) : n} 
 
 /** Liga um motor: a conta do net thrust, peça por peça, ou o motivo de não dar. `f` = { no, wet, seco, cor }. */
 export function liga(M, f, m, ctx) {
+  if (m.frete) return ligaFrete(M, f, m, ctx);
   const t = m.tri, mod = m.mod, solar = t.solar || mod?.solar, partes = [{ t: `Thrust da carta ${m.nome}`, v: t.t, regra: 'H3' }], z = M.nos[f.no].z, push = !!(t.push && ctx.powersat), consumo = t.c[0] / t.c[1] * (mod ? mod.c[0] / mod.c[1] : 1), nao = (motivo, regra) => ({ motivo, regra, m });
   if (m.motivo) return nao(m.motivo, 'J3');
   if (solar && z === 8 && !push) return nao('Cartas de energia solar não funcionam na zona de Neptune (J3a).', 'J3a');
+  if (m.iso && (f.cor !== 'iso' || !passos(f.wet, f.seco))) return nao(`${m.nome} só funciona com isótopo no tanque, ao menos uma parte de um tanque. O seu ${passos(f.wet, f.seco) ? `está com ${f.cor === 'terra' ? 'terra' : 'água'}` : 'está vazio'}.`, 'F4c');
   const grau = consumo === 0 || t.cor === 'terra' || f.cor !== 'terra'; let wet = f.wet;
   if (m.ab) {
     if (!t.ab) return nao('Este motor não tem afterburn.', 'H3a'); if (!grau) return nao('O tanque está com terra, e este motor só queima água.', 'F4c');
     wet = gasta(f.wet, f.seco, t.ab); if (wet === null) return nao(`O afterburn gasta ${plural(t.ab, 'passo', 'passos')} de combustível, e você tem ${passos(f.wet, f.seco)}.`, 'H3a');
-    partes.push({ t: `Afterburn: gasta ${plural(t.ab, 'passo', 'passos')} de combustível`, v: 1, regra: 'H3a' });
+    partes.push({ t: `Afterburn: gasta ${plural(t.ab, 'passo', 'passos')} de combustível`, v: t.mais || 1, regra: 'H3a' });
   }
   for (const x of mod?.l ?? []) if (x.t) partes.push({ t: `Suporte ${x.nome}`, v: x.t, regra: 'J5a' });
   const c = classe(wet); partes.push({ t: `Classe ${c.nome}: Wet Mass ${escreve(wet)}`, v: c.mod, regra: 'H3b' });
   if (solar) partes.push({ t: `Energia solar na zona`, v: M.zonas[z].solar, regra: 'H3c', zona: z });
   if (push) partes.push({ t: 'Push do Powersat', v: m.magbeam ? 3 : 1, regra: 'H3d' });
   const net = partes.reduce((a, p) => a + p.v, 0);
-  return { m, net, base: t.t, consumo, grau, seco: f.seco, wet, max: passos(wet, f.seco), partes, vela: !!m.vela, ab: !!m.ab, pivos: t.pivo || 0, magsail: !!m.magsail };
+  return { m, net, base: t.t, consumo, grau, seco: f.seco, wet, max: passos(wet, f.seco), partes, vela: !!m.vela, ab: !!m.ab, pivos: t.pivo || 0, magsail: !!m.magsail, ...(m.iso ? { mais: t.mais, tw: m.tw } : {}) };
+}
+/** Freighters e Mobile Factories: 1 burn por ano, sem combustível (1B4). `m.frete` diz as habilidades; `ctx.fabricas`, onde há fábrica sua. */
+function ligaFrete(M, f, m, ctx) {
+  const partes = [{ t: `${m.nome}: todo Freighter tem 1`, v: 1, regra: '1B4c' }]; if (ctx.powersat) partes.push({ t: 'Push do Powersat', v: 1, regra: '1B4c' });
+  if (m.hab === 'poodle' && ctx.fabricas.has(f.no)) partes.push({ t: 'Começa numa fábrica', v: 2, regra: 'carta' }); if (m.hab === 'colhedor' && M.nos[f.no].t === 'radhaz') partes.push({ t: 'Começa num Radiation Belt', v: 1, regra: 'carta' });
+  return { m, net: partes.reduce((a, p) => a + p.v, 0), base: 1, consumo: 0, grau: true, seco: f.wet, wet: f.wet, max: 0, partes, vela: false, ab: false, pivos: m.pivo || 0, frete: true, ergue: m.hab === 'ergue6' ? 5 : 1 };
 }
 /** O começo de um movimento com a nave ligada `n`. `f` conta os passos gastos, com fração; `max` é o que havia. */
 export const sai = (no, n, x = {}) => ({ no, entrou: null, burns: Math.max(0, n.net), bonus: 0, pivos: n.pivos || 0, f: 0, max: n.max, oberth: false, ...x });
@@ -34,10 +42,10 @@ export function avalia(M, n, e, v, R) {
   const c = { pivo, entra, total: pivo + entra, lander: d.pouso || 0 }, nao = (motivo, regra, cod) => ({ pode: false, custo: c, motivo, regra, cod });
   if (v.contra) return nao('Esta linha é um caminho de aerobrake: só se anda no sentido da seta.', 'B7e', 'seta');
   if (v.rota === e.entrou && o.rotulo !== 'saida') return nao('Você acabou de vir por esta linha. No mesmo turno não se volta por onde veio.', 'H4e', 'volta');
-  if (d.z > (R.zonaMax ?? 8)) return nao('Fica fora da área deste cenário.', 'iiD', 'area');
-  if (o.cor !== d.cor && R.season) { const s = R.season(e.turno ?? 1), c = [o.cor, d.cor].find(x => x && x !== s); if (c) return nao(`O aro ${CORES[c]} é de um cometa: só se entra ou sai dali na season ${CORES[c]}, e ${(e.turno ?? 1) > 1 ? 'naquele ano será' : 'agora é'} a ${CORES[s]}.`, 'B7h', 'sinodico'); }
-  const safe = no => R.colonias.has(no) || R.powersat;
-  if (o.site && e.entrou == null && !(net > o.site.tam)) {
+  if (d.z > (R.zonaMax ?? 8)) return nao(R.zonaTxt ?? 'Fica fora da área deste cenário.', R.zonaTxt ? 'carta' : 'iiD', 'area');
+  if (o.cor !== d.cor && R.season && !n.tw) { const s = R.season(e.turno ?? 1), c = [o.cor, d.cor].find(x => x && x !== s); if (c) return nao(`O aro ${CORES[c]} é de um cometa: só se entra ou sai dali na season ${CORES[c]}, e ${(e.turno ?? 1) > 1 ? 'naquele ano será' : 'agora é'} a ${CORES[s]}.`, 'B7h', 'sinodico'); }
+  const safe = no => R.colonias.has(no) || R.powersat, forte = s => net > s.tam || (n.ergue >= s.tam && !e.semMotor);
+  if (o.site && e.entrou == null && !forte(o.site)) {
     if (!R.fabricas.has(e.no)) return nao(`Decolar daqui exige net thrust maior que o tamanho do site, ${o.site.tam}. O seu é ${n.net}.`, 'H6a', 'decolar');
     if (d.pouso) {
       agua = 2 * Math.ceil(n.wet / U); if (!o.site.atm) return nao(`Seu net thrust (${n.net}) não passa do tamanho ${o.site.tam}, e a ajuda da fábrica não serve para sair por um lander burn.`, 'H6c', 'decolar');
@@ -46,7 +54,7 @@ export function avalia(M, n, e, v, R) {
   }
   if (d.site) {
     if (v.pontilhada) metodo = 'aerobrake';
-    else if (!(net > d.site.tam)) {
+    else if (!forte(d.site)) {
       if (!R.fabricas.has(v.para)) return e.semMotor ? nao('O motor parou de funcionar no caminho, e sem motor não há pouso com thrust.', 'H2a', 'pousar') : nao(`Pousar em ${M.nome(v.para)} exige net thrust maior que o tamanho do site, ${d.site.tam}. O seu é ${n.net}.`, 'H6a', 'pousar');
       if (o.pouso) return nao(`Seu net thrust (${n.net}) não passa do tamanho ${d.site.tam}, e a ajuda da fábrica não vale quando se chega por um lander burn.`, 'H6c', 'pousar');
       metodo = 'fabrica'; if (!safe(v.para)) perigos++;
@@ -58,7 +66,7 @@ export function avalia(M, n, e, v, R) {
   const comb = (doThrust - (entra && d.pouso === .5 ? .5 : 0)) * n.consumo;
   if (comb > 0 && !n.grau) return nao('O tanque está com terra, e este motor só queima água.', 'F4c', 'combustivel');
   if (comb > 0 && teto(e.f + comb) > e.max) return nao(`${BURN(doThrust)} ${doThrust === 1 ? 'gasta' : 'gastam'} ${plural(comb, 'passo', 'passos')} de combustível, e restam ${num(Math.max(0, e.max - e.f))}.`, 'H5d', 'combustivel');
-  const azul = d.azul && R.season && R.season(e.turno ?? 1) !== 'blue', cinto = d.t === 'radhaz', fly = e.semMotor ? 0 : d.flyby === 'thrust' ? (e.oberth ? 0 : n.base + (n.ab ? 1 : 0)) : azul ? 0 : d.flyby || (cinto && n.magsail && R.cinto && !e.cintos?.includes(v.para) ? 1 : 0);
+  const azul = d.azul && R.season && R.season(e.turno ?? 1) !== 'blue', cinto = d.t === 'radhaz', fly = e.semMotor ? 0 : d.flyby === 'thrust' ? (e.oberth ? 0 : n.base + (n.ab ? n.mais || 1 : 0)) : azul ? 0 : d.flyby || (cinto && n.magsail && R.cinto && !e.cintos?.includes(v.para) ? 1 : 0);
   if (d.perigo === 'aerobrake' && R.paraquedas) perigos--;
   const r = { pode: true, custo: c, doBonus, doThrust, comb, metodo, agua, perigos, fly, azul, usaPivo, paraquedas: !!R.paraquedas, rad: cinto && R.cinto ? R.cinto(net, e.turno ?? 1) : 0 };
   if (d.pouso && !e.testando) { const s = { ...anda(M, n, e, v, r), testando: true }; const pq = saidaDoLander(M, n, s, R, 0); if (pq !== true) return nao(`Num lander burn não se para, e daí não há como seguir: ${pq}`, 'H5e', 'lander'); }
@@ -99,7 +107,7 @@ export function alcance(M, n, e, R) {
  *  `agora`: um estado a meio do movimento, { n, e }. */
 export function viagens(M, motores, ini, ctx, R, { maxTurnos = 8, alvo = null, agora = null, comeca = 1, seguro = false } = {}) {
   const fila = new Fila(), vistos = new Map(), out = new Map(), lig = new Map(); let giros = 0;
-  const ligados = (no, wet, semVela) => { const k = `${M.nos[no].z}:${wet}:${semVela}`; if (!lig.has(k)) lig.set(k, motores.filter(m => !(semVela && m.vela)).map(m => liga(M, { ...ini, no, wet }, m, ctx)).filter(x => !x.motivo)); return lig.get(k); };
+  const ligados = (no, wet, semVela) => { const k = `${motores[0]?.frete ? no : M.nos[no].z}:${wet}:${semVela}`; if (!lig.has(k)) lig.set(k, motores.filter(m => !(semVela && m.vela)).map(m => liga(M, { ...ini, no, wet }, m, ctx)).filter(x => !x.motivo)); return lig.get(k); };
   /** As visitas já feitas a este espaço por esta rota; null se alguma foi melhor em tudo que esta. */
   const melhor = (r, n, turno, risco) => { let q = vistos.get(r.no); if (!q) vistos.set(r.no, q = new Map()); let l = q.get(r.entrou); if (!l) { q.set(r.entrou, l = []); return l; } const resta = r.max - r.f, b = r.burns + r.bonus, net = n?.net ?? 0; for (const o of l) if (o.turno <= turno && o.resta >= resta - EPS && o.risco <= risco + EPS && (o.turno < turno || (o.m === n?.m && o.b >= b && o.burns >= r.burns && o.net >= net && o.pivos >= (r.pivos || 0)))) return null; // só o mesmo motor se compara: outro pode gastar menos
      return l.length > 24 ? null : l; };
