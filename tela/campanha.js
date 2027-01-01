@@ -28,7 +28,7 @@ const noBanco = () => P.home ? 'no Home Bernal' : 'em LEO', doBanco = () => P.ho
 
 // ---------- abrir, guardar, responder ----------
 export function abre(r, nova) {
-  P = r.config.jogo === 'core' ? criaCore(Q.D, r.config, r.respostas) : new Campanha(Q.D, r.config, r.respostas); reg = r; sel = alvo = dica = resto = null; aba = 'ano'; grupos = []; qtd = {}; mapa = abreMapa({ get P() { return P; }, toque, paira, perto, pinta });
+  P = r.config.jogo === 'core' ? criaCore(Q.D, r.config, r.respostas) : new Campanha(Q.D, r.config, r.respostas); reg = r; sel = alvo = dica = resto = null; aba = 'ano'; grupos = []; qtd = {}; ocupado = false; mapa = abreMapa({ get P() { return P; }, toque, paira, perto, pinta });
   renova(); mapa.enquadra(perto(), { ja: true }); if (nova) { grava(); abertura(); } else if (P.fim) fim();
 }
 function grava() { const f = P.fim; salva({ ...reg, respostas: [...P.respostas], resumo: `ano ${P.ano} de ${P.cen.max}, ${P.placar().total} VP, ${P.p.foguete ? `foguete em ${P.nome(P.p.foguete.no)}` : 'sem foguete'}`, fim: f ? { total: f.total, nivel: f.nivel.nome } : null }); }
@@ -43,8 +43,8 @@ function depois(novas) {
 function desfaz() { if (!P.podeDesfazer) return; let g = grupos.pop() ?? P.respostas.length - 1; while (g >= P.respostas.length && grupos.length) g = grupos.pop(); g = Math.max(P.limite, Math.min(g, P.respostas.length - 1)); P._guia = null; resto = null; P.reinicia(P.respostas.slice(0, g)); dica = null; grava(); aviso(null); renova(); }
 /** Anda a rota, um espaço por vez. Num perigo, pergunta e depois continua. */
 async function segue(passos, m, mesmo) {
-  if (ocupado) return; if (!mesmo) grupos.push(P.respostas.length); const n0 = P.log.length; if (m && noAno() && P.deTanque && !mesmoMotor(P.motor, m)) P.responder(P.pedido.opcoes.findIndex(MOTOR(m)));
-  ocupado = true; aviso(null); let parou = false; for (let k = 0; k < passos.length; k++) { const p = passos[k], i = P.pedido.opcoes.findIndex(o => o.k === 'passo' && o.rota === p.rota && o.para === p.no); if (i < 0) break; responde(i); mapa.cena = { ...mapa.cena, nave: naveCena(), alcance: null, sel: null }; mapa.pede(); if (!calmo()) await new Promise(r => setTimeout(r, 90)); if (P.fim || !voando()) { if (P.pedido?.k === 'perigo') resto = passos.slice(k + 1); parou = true; break; } }
+  if (ocupado) return; const esta = P; if (!mesmo) grupos.push(P.respostas.length); const n0 = P.log.length; if (m && noAno() && P.deTanque && !mesmoMotor(P.motor, m)) P.responder(P.pedido.opcoes.findIndex(MOTOR(m)));
+  ocupado = true; aviso(null); let parou = false; for (let k = 0; k < passos.length; k++) { const p = passos[k], i = P.pedido.opcoes.findIndex(o => o.k === 'passo' && o.rota === p.rota && o.para === p.no); if (i < 0) break; responde(i); mapa.cena = { ...mapa.cena, nave: naveCena(), alcance: null, sel: null }; mapa.pede(); if (!calmo()) await new Promise(r => setTimeout(r, 90)); if (P !== esta) return; if (P.fim || !voando()) { if (P.pedido?.k === 'perigo') resto = passos.slice(k + 1); parou = true; break; } }
   ocupado = false; if (!parou && sel != null && sel !== P.no) alvo = sel; if (!resto) sel = null; if (alvo === P.no || P.fim) alvo = null; depois(P.log.slice(n0));
 }
 

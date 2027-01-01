@@ -17,7 +17,7 @@ const podeMover = () => !P.fim && (P.pedido.k === 'mover' || (P.pedido.k === 'tu
 
 // ---------- abrir, guardar, responder ----------
 export function abre(r, nova) {
-  D = Q.D; P = new Diamonds(D, r.config, r.respostas); reg = r; sel = alvo = dicas = null; grupos = []; mapa = abreMapa({ get P() { return P; }, toque, paira, perto, pinta: pintaMapa });
+  D = Q.D; P = new Diamonds(D, r.config, r.respostas); reg = r; sel = alvo = dicas = null; grupos = []; ocupado = false; mapa = abreMapa({ get P() { return P; }, toque, paira, perto, pinta: pintaMapa });
   renova(); mapa.enquadra(perto(), { ja: true }); if (nova) { grava(); abertura(); } else if (P.fim) fim();
 }
 function grava() { const p = P.fim && { total: P.fim.total, nivel: P.fim.nivel.nome, voltou: P.fim.voltou }; salva({ ...reg, respostas: [...P.respostas], resumo: `turno ${P.turno}, ${conta(P.fichas.length, 'ficha', 'fichas')}, ${P.nome(P.no)}`, fim: p || null }); }
@@ -29,8 +29,8 @@ function depois(novas) { grava(); dicas = null; renova(); aviso(novas); if (P.fi
 function desfaz() { let g = grupos.pop() ?? P.respostas.length - 1; while (g >= P.respostas.length && grupos.length) g = grupos.pop(); g = Math.max(P.limite, Math.min(g, P.respostas.length - 1)); if (!P.podeDesfazer) return; P.reinicia(P.respostas.slice(0, g)); grava(); aviso(null); dicas = null; renova(); }
 /** Anda a rota inteira, um espaço por vez; para se um perigo danificar a nave. A meio caminho, o lugar escolhido vira o destino. */
 async function segue(passos) {
-  if (ocupado) return; ocupado = true; grupos.push(P.respostas.length); const novas = []; aviso(null);
-  for (const p of passos) { const i = P.pedido.opcoes.findIndex(o => o.k === 'passo' && o.rota === p.rota && o.para === p.no); if (i < 0) break; const l = responde(i); novas.push(...l); mapa.cena = { ...mapa.cena, nave: { no: P.no, tipo: P.nave.tipo }, alcance: null, sel: null }; mapa.pede(); if (!calmo()) await new Promise(r => setTimeout(r, 110)); if (P.fim || P.pedido.k !== 'mover' || l.some(x => x.k === 'dano')) break; }
+  if (ocupado) return; const esta = P; ocupado = true; grupos.push(P.respostas.length); const novas = []; aviso(null);
+  for (const p of passos) { const i = P.pedido.opcoes.findIndex(o => o.k === 'passo' && o.rota === p.rota && o.para === p.no); if (i < 0) break; const l = responde(i); novas.push(...l); mapa.cena = { ...mapa.cena, nave: { no: P.no, tipo: P.nave.tipo }, alcance: null, sel: null }; mapa.pede(); if (!calmo()) await new Promise(r => setTimeout(r, 110)); if (P !== esta) return; if (P.fim || P.pedido.k !== 'mover' || l.some(x => x.k === 'dano')) break; }
   ocupado = false; if (sel != null && sel !== P.no) alvo = sel; sel = null; if (alvo === P.no || P.fim) alvo = null; depois(novas.filter(l => l.k !== 'passo' || /burn|bônus|combust/.test(l.t)));
 }
 

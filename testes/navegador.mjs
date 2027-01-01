@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
+import { nuvem } from './nuvem.mjs';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || 'playwright');
 const AQUI = new URL('..', import.meta.url), DADOS = new URL('../h4all_catalogo_dados/', AQUI), FOTOS = process.argv[2];
 const TIPO = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webmanifest: 'application/manifest+json', woff2: 'font/woff2' };
@@ -11,13 +12,14 @@ const servidor = createServer(async (q, r) => { const n = new URL(q.url, 'http:/
 await new Promise(r => servidor.listen(0, r)); const BASE = `http://localhost:${servidor.address().port}/`, C = JSON.parse(await readFile(new URL('catalogo.json', DADOS)));
 const nav = await chromium.launch(), erros = []; let semRepo = false;
 const json = (r, o, status = 200) => r.fulfill({ status, json: o, headers: { 'access-control-allow-origin': '*' } }), texto = o => ({ fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { stringValue: v }])) });
-async function abre(w, h, toque) {
+async function abre(w, h, toque, N = nuvem()) {
   const cx = await nav.newContext({ viewport: { width: w, height: h }, hasTouch: !!toque, isMobile: !!toque, reducedMotion: 'reduce' }), p = await cx.newPage(); p.setDefaultTimeout(6000);
-  p.on('pageerror', e => erros.push(String(e.stack || e))); p.on('console', m => { if (m.type() === 'error' && !/404|400/.test(m.text())) erros.push(m.text()); });
+  p.on('pageerror', e => erros.push(String(e.stack || e))); p.on('console', m => { if (m.type() === 'error' && !/40[0349]/.test(m.text())) erros.push(m.text()); });
   await cx.route(u => u.protocol === 'https:', async r => {
     const u = r.request().url(); if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
     if (u.includes(':signInWithPassword')) return JSON.parse(r.request().postData()).password === 'certa1' ? json(r, { localId: 'u1', refreshToken: 'r', idToken: 'i', expiresIn: '3600' }) : json(r, { error: { message: 'INVALID_LOGIN_CREDENTIALS' } }, 400);
     if (u.includes('securetoken')) return json(r, { id_token: 'i', refresh_token: 'r', expires_in: '3600' }); if (u.endsWith('/pessoas/u1')) return json(r, texto({ apelido: 'teste', estado: 'aprovado' })); if (u.endsWith('/segredos/github')) return json(r, texto({ token: 't' }));
+    const fs = N.atende(u, r.request().method(), r.request().postData()); if (fs) return json(r, fs.o, fs.status);
     assert(u.startsWith('https://api.github.com/repos/raavier/h4all_catalogo_dados/'), 'pedido inesperado: ' + u); if (semRepo) return json(r, {}, 404);
     if (u.endsWith('/contents/')) return json(r, [{ name: 'catalogo.json', sha: 'abc' }]); if (u.endsWith('/git/blobs/abc')) return json(r, C); return r.fulfill({ body: await readFile(new URL('img/' + u.split('/img/')[1], DADOS)), headers: { 'access-control-allow-origin': '*' } });
   }); return p;
@@ -142,6 +144,15 @@ const PARTES = {
   async conta() {
     const p = await abre(390, 844, true); await p.goto(BASE); await p.fill('#c_email', 'a@b.c'); await p.fill('#c_senha', 'errada'); await p.click('button.pri'); await p.waitForFunction(() => document.querySelector('.errada').textContent.includes('incorretos')); await entra(p); await foto(p, 'inicio'); await limpo(p, 'início');
     semRepo = true; const s = await abre(390, 844); await s.goto(BASE); await s.fill('#c_email', 'a@b.c'); await s.fill('#c_senha', 'certa1'); await s.click('button.pri'); await s.waitForFunction(() => /ainda não alcança/.test(document.querySelector('#carga').textContent)); semRepo = false;
+  },
+  async guardar() { // a mesma conta em dois aparelhos: continuar, ficar para trás, ficar sem conexão, apagar
+    const N = nuvem(), a = await abre(1280, 800, false, N), passa = async p => { await p.click('#passa'); if (await p.$('#dlg[open] .pri')) await p.click('#dlg .pri'); }, n = p => le(p, () => __jogo.P.respostas.length), esta = s => p => p.waitForFunction(s => document.body.dataset.nuvem === s, s, { timeout: 9000 }), naConta = esta('conta'), soAqui = esta('aparelho');
+    await a.addInitScript(() => { if (!localStorage['f4_partidas:teste']) localStorage['f4_partidas:teste'] = JSON.stringify({ velha1: { id: 'velha1', config: { jogo: 'sd', versao: -1, modo: 'sail' }, respostas: [], resumo: 'x', fim: null, mexido: 5 } }); });
+    await entra(a); await naConta(a); assert(N.docs.has('f4_partidas/velha1'), 'a do app antigo não foi para a conta'); await a.click('#comecar'); await a.click('#dlg .pri'); await passa(a); await naConta(a); assert.equal(N.docs.size, 2); const id = [...N.docs.keys()].find(k => !k.includes('velha')); assert.equal(N.valor(id, 'login'), 'teste'); assert.equal(N.valor(id, 'estado'), 'jogando');
+    const b = await abre(390, 844, true, N); await entra(b); await b.waitForSelector('.linha .jogo:not([disabled])'); assert.match(await b.textContent('#guardada'), /qualquer aparelho/); await foto(b, 'guardar_cel'); await limpo(b, 'guardar início'); await b.click('.linha .jogo:not([disabled])'); assert.equal(await n(b), await n(a)); await passa(b); await passa(b); await naConta(b); const nb = await n(b);
+    await passa(a); await a.waitForFunction(() => /outro aparelho/.test(document.querySelector('#dlg').textContent), null, { timeout: 9000 }); assert.equal(await n(a), nb); await foto(a, 'guardar_avancou'); await a.keyboard.press('Escape');
+    N.cai(true); await passa(a); await soAqui(a); await foto(a, 'guardar_sem'); await a.click('#menu'); assert.match(await a.textContent('#guardadaMenu'), /neste aparelho/); await foto(a, 'guardar_menu'); await a.keyboard.press('Escape'); const na = await n(a); N.cai(false); await a.reload(); await a.waitForSelector('#vInicio:not([hidden])'); await naConta(a); assert.equal(JSON.parse(N.valor(id, 'json')).respostas.length, na);
+    await a.click('.linha:has(.jogo:not([disabled])) .x'); await foto(a, 'guardar_apaga'); await a.click('#dlg .pri'); await naConta(a); await a.waitForFunction(() => !document.querySelector('.linha .jogo:not([disabled])')); assert.equal(N.valor(id, 'estado'), 'apagada'); await b.click('#menu'); await b.click('#dlg .ops button'); await b.waitForFunction(() => !document.querySelector('#vInicio').hidden && !document.querySelector('.linha .jogo:not([disabled])')); await limpo(b, 'guardar apagada'); console.log('guardar');
   },
   async explica() { // tocar em todo lugar sempre dá uma resposta inteira; o mapa responde ao toque de verdade
     const p = await abre(1280, 800); await entra(p); await p.click('#comecar'); await p.click('#dlg .pri'); await p.waitForTimeout(600);
