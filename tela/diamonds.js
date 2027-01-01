@@ -2,7 +2,7 @@
 /* global imagem */
 import { $, el, poe, rico, par, janela } from './util.js';
 import { corCusto } from './mapa.js';
-import { Q, abreMapa, aviso, pil, menu, diario, conta, chega, calmo, garante, balao } from './quadro.js';
+import { Q, abreMapa, aviso, pil, menu, diario, conta, chega, calmo, garante, balao, botaoPlano, soMostra } from './quadro.js';
 import * as T from './textos.js';
 import { comoSeJoga, confirma } from './inicio.js';
 import { Diamonds, TIPOS } from '../motor/diamonds.js';
@@ -76,10 +76,10 @@ function painel() {
 function acoes() {
   const k = P.pedido?.k, r = sel != null && A?.get(sel)?.[rotaN], v = !r && alvoVai(), passa = P.pedido?.opcoes.findIndex(o => o.passa) ?? -1;
   const voltar = el('button', { id: 'voltar', disabled: !P.podeDesfazer || P.fim, title: P.podeDesfazer ? 'Desfazer a última escolha' : P.respostas.length ? `Não dá para desfazer: já apareceu ${P.novidade ?? 'algo novo'}` : 'Nada para desfazer', onclick: desfaz }, '↶ Voltar');
-  if (P.fim) return poe($('#acoes'), el('button', { class: 'pri cresce', onclick: Q.inicio }, 'Tela inicial'), el('button', { onclick: fim }, 'Ver o placar'));
-  const ir = r ? el('button', { class: 'pri cresce', id: 'ir', onclick: () => segue(r.passos) }, `Ir${P.M.nos[sel].site ? ' e pousar' : ''} · ${r.emerg ? 'emergência' : r.gastos ? BURNS(r.gastos) : T.bonusUsado(P, r) ? 'só bônus' : 'de graça'}`) : v ? el('button', { class: 'pri cresce', id: 'plano', onclick: () => segue(v) }, 'Seguir plano') : null;
+  $('#acoes').classList.remove('complano'); if (P.fim) return poe($('#acoes'), el('button', { class: 'pri cresce', onclick: Q.inicio }, 'Tela inicial'), el('button', { onclick: fim }, 'Ver o placar'));
+  const ir = r ? el('button', { class: 'pri cresce', id: 'ir', onclick: () => segue(r.passos) }, `Ir${P.M.nos[sel].site ? ' e pousar' : ''} · ${r.emerg ? 'emergência' : r.gastos ? BURNS(r.gastos) : T.bonusUsado(P, r) ? 'só bônus' : 'de graça'}`) : v ? botaoPlano(P, v, V.para(sel ?? alvo).turnos, sel ?? alvo, ['turno', 'turnos'], () => segue(v)) : null;
   const fecha = passa >= 0 && el('button', { class: ir ? '' : 'pri cresce', id: 'passa', onclick: () => encerra(passa) }, k === 'mover' ? 'Parar aqui' : k === 'turno' ? 'Encerrar turno' : P.pedido.opcoes[passa].texto);
-  poe($('#acoes'), voltar, fecha, ir);
+  $('#acoes').classList.toggle('complano', !!ir); poe($('#acoes'), voltar, fecha, ir);
 }
 function alvoVai() { const t = sel ?? alvo; if (t == null || !podeMover()) return null; const v = V.para(t), l = v?.passos.filter(p => p.turno === 1); return l?.length ? l : null; }
 function encerra(i) {
@@ -88,10 +88,10 @@ function encerra(i) {
 }
 function agora() {
   const k = P.pedido.k, no = P.no, site = P.M.nos[no].site; let t, s;
-  if (k === 'mover') { const b = P.mov.burns + P.mov.bonus; t = `Em movimento: ${b ? 'restam ' + BURNS(b) : 'sem burns, mas ainda dá para deslizar'}`; s = 'Toque num espaço marcado para continuar, ou pare aqui. Parar encerra o movimento do turno.'; }
+  if (k === 'mover') { const b = P.mov.burns + P.mov.bonus; t = `Em movimento: ${b ? 'restam ' + BURNS(b) : 'sem burns, mas ainda dá para deslizar'}`; s = 'Toque num espaço marcado para continuar, ou use **Parar aqui**. Parar encerra o movimento do turno; depois, use **Encerrar turno**.'; if (alvo != null && !alvoVai()) { t = 'O trecho deste turno está feito'; s = `Próximo passo: **Parar aqui** e, depois, **Encerrar turno**. No turno que vem, a viagem até **${P.nome(alvo)}** continua. ${b ? `Ainda restam ${BURNS(b)}, se quiser mudar de caminho.` : ''}`; } }
   else if (op('descobrir') >= 0) { t = `Pegue a ficha de ${P.nome(no)}`; s = P.moveu ? 'Você ainda tem a operação deste turno.' : 'Pegue a ficha e, no mesmo turno, siga viagem: a operação pode vir antes do movimento.'; }
   else if (!P.moveu) { t = P.podeVoltar ? 'Voltar a LEO ou buscar mais fichas?' : P.fichas.length ? `Faltam ${4 - P.fichas.length} para poder voltar` : 'Escolha para onde ir'; s = P.semForca ? T.porqueNao(P, P.M.leo === no ? P.M.viz[no][0].para : no)[0] : `Os anéis coloridos mostram até onde a nave vai com ${BURNS(P.thrust.total)}. Toque em qualquer lugar do mapa, mesmo fora do alcance, para saber por quê.`; }
-  else { t = 'Você já se moveu'; s = P.operou ? 'E já fez a operação. Encerre o turno.' : site ? 'Veja se há uma operação útil aqui; depois, encerre o turno.' : 'O scanner é a única operação fora de um site. Depois, encerre o turno.'; }
+  else { t = 'Você já se moveu'; s = P.operou ? 'E já fez a operação. Encerre o turno.' : site ? 'Veja se há uma operação útil aqui; depois, encerre o turno.' : 'O scanner é a única operação fora de um site. Depois, encerre o turno.'; if (alvo != null) s = `Próximo passo: **Encerrar turno**. No turno que vem, a viagem até **${P.nome(alvo)}** continua.${P.operou ? '' : site ? ' Antes, veja se há uma operação útil aqui.' : ' Antes, se quiser, use o scanner, a única operação fora de um site.'}`; }
   const pl = alvo != null && V?.para(alvo);
   return el('section', { class: 'agora' }, el('h2', {}, t), el('p', {}, rico(s)), el('p', { class: 'peq' }, `Você está em ${P.nome(no)} (${P.M.onde(no)}).`), alvo != null && el('p', {}, 'Destino: ', el('button', { class: 'link', onclick: () => escolhe(alvo) }, P.nome(alvo)), pl ? `, ${chega(pl.turnos)}. ` : '. ', el('button', { class: 'link', onclick: () => { alvo = null; renova(); } }, 'tirar')), el('button', { class: 'op', id: 'dica', onclick: () => { dicas = dicas ? null : destinos(P, 3); painel(); } }, dicas ? 'Esconder a dica' : 'Dica: para onde ir?'));
 }
@@ -138,7 +138,7 @@ function cartao(no) {
   const M = P.M, n = M.nos[no], s = n.site, rs = A?.get(no), f = P.fichasMapa.has(no), v = V?.para(no);
   return [el('div', { class: 'cab' }, el('div', {}, el('h2', {}, P.nome(no)), el('small', {}, `${M.tipo(no)} · ${M.onde(no)}`)), el('button', { class: 'x', 'aria-label': 'Fechar', onclick: () => { sel = null; painel(); pintaMapa(); } }, '✕')),
     s && el('div', { class: 'selos' }, el('span', { class: 'selo' }, 'Letra ', el('b', {}, s.tipo)), el('span', { class: 'selo' }, s.agua ? `${conta(s.agua, 'gota', 'gotas')} de água` : 'sem água'), f ? el('span', { class: 'selo bom' }, 'tem ficha') : el('span', { class: 'selo ruim' }, P.pegas.some(p => p.no === no) ? 'ficha já pega' : 'sem ficha'), s.sinodico && el('span', { class: 'selo' }, 'cometa sinódico')),
-    no === P.no ? par('**A nave está aqui.**') : rs ? rotas(no, rs) : naoDa(no, v), s && f && ficha(s, no), el('details', {}, el('summary', {}, 'O que é este lugar?'), par(T.oque(M, no)), s && par(`**${s.tam}${s.tipo}**: o número é o tamanho, que aqui não importa; a letra é o Spectral Type, que diz quais fichas podem estar nele. As gotas são a Hydration: quantos tanques um foguete enche por ISRU Refuel.`))];
+    no !== P.no && podeMover() && (rs || v) && soMostra('A nave'), no === P.no ? par('**A nave está aqui.**') : rs ? rotas(no, rs) : naoDa(no, v), s && f && ficha(s, no), el('details', {}, el('summary', {}, 'O que é este lugar?'), par(T.oque(M, no)), s && par(`**${s.tam}${s.tipo}**: o número é o tamanho, que aqui não importa; a letra é o Spectral Type, que diz quais fichas podem estar nele. As gotas são a Hydration: quantos tanques um foguete enche por ISRU Refuel.`))];
 }
 function rotas(no, rs) {
   const nomes = rs.length === 1 ? [rs[0].perigos ? 'A rota' : 'A rota, sem perigo'] : rs.map((r, i) => i === 0 ? 'A mais barata' : i === rs.length - 1 ? 'A mais segura' : 'No meio-termo');

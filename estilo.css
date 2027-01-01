@@ -64,3 +64,6 @@ section.tipo{margin-top:10px;border-left:3px solid var(--linha);padding-left:12p
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chip{min-width:46px;text-align:center;border-radius:22px;padding:.4em .9em}.chip[aria-pressed=true]{background:#ffe14d;border-color:#ffe14d;color:#1a1430;font-weight:700}
 @media(max-height:700px){#cam{gap:3px}#cam button{min-height:40px}}
 @media(max-height:600px) and (orientation:portrait),(max-height:350px){#cam{grid-template-columns:44px 44px}#aviso,#busca,#filtroLigado{right:110px}}
+/* o botão que anda o plano fica numa linha só dele, em cima de Voltar e Encerrar */
+#acoes.complano{flex-wrap:wrap}#acoes.complano :is(#plano,#ir){order:-1;flex:1 0 100%;padding:.25em .8em;line-height:1.2;overflow:hidden}#plano span,#plano small{display:block;text-wrap:balance}#plano span{font-size:.95rem}#plano small{color:inherit;font-family:Alegreya Sans,sans-serif;font-weight:700}#acoes.complano #passa{flex:1;text-align:center}
+.somostra{border:1px solid var(--rosa);border-radius:10px;padding:.35em .7em}

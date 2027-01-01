@@ -10,7 +10,7 @@ export class MapaTela {
   pega(k, nome, t = 'm') { let p = this.pics.get(k); if (!p) { p = { i: null }; this.pics.set(k, p); this.url(nome, t).then(u => { const i = new Image(); i.onload = () => { p.i = i; this.pede(); }; i.src = u; }, () => setTimeout(() => this.pics.delete(k), 4000)); } return p.i; }
   mede() { const r = this.c.getBoundingClientRect(); if (!r.width) return; this.l = r.width; this.a = r.height; this.d = Math.min(3, devicePixelRatio || 1); this.c.width = Math.round(this.l * this.d); this.c.height = Math.round(this.a * this.d); this.prende(); this.desenha(); }
   get minimo() { return Math.min(this.l / this.img.w, this.a / this.img.h); }
-  prende() { const c = this.cam; c.s = Math.max(this.minimo, Math.min(1.6, c.s)); const preso = (v, m, t) => m * 1.1 >= t ? t / 2 : Math.max(m * .55, Math.min(t - m * .55, v)); c.x = preso(c.x, this.l / 2 / c.s, this.img.w); c.y = preso(c.y, this.a / 2 / c.s, this.img.h); }
+  prende() { const c = this.cam; c.s = Math.max(this.minimo, Math.min(1.6, c.s)); const f = this.solto ? .55 : .88, preso = (v, m, t) => m * (this.solto ? 1.1 : 2) >= t ? t / 2 : Math.max(m * f, Math.min(t - m * f, v)); c.x = preso(c.x, this.l / 2 / c.s, this.img.w); c.y = preso(c.y, this.a / 2 / c.s, this.img.h); }
   pede() { if (!this.pedido) this.pedido = requestAnimationFrame(() => { this.pedido = 0; this.desenha(); }); }
   tela([x, y]) { return [(x - this.cam.x) * this.cam.s + this.l / 2, (y - this.cam.y) * this.cam.s + this.a / 2]; }
   /** Onde um espaço está na tela: para os testes e para a seta de fora da tela. */
@@ -18,6 +18,7 @@ export class MapaTela {
   zoom(f, x = this.l / 2, y = this.a / 2) { const c = this.cam, mx = c.x + (x - this.l / 2) / c.s, my = c.y + (y - this.a / 2) / c.s; c.s = Math.max(this.minimo, Math.min(1.6, c.s * f)); c.x = mx - (x - this.l / 2) / c.s; c.y = my - (y - this.a / 2) / c.s; this.prende(); this.pede(); }
   /** Leva a câmera a caber todos estes espaços. */
   enquadra(nos, { folga = 1.35, max = .42, ja = false, margem: [mc, md, mb, me] = [0, 0, 0, 0] } = {}) { // margem: o que fica coberto em cima, à direita, embaixo e à esquerda
+    this.solto = mc + md + mb + me > 0; // com margem, a câmera pode passar mais da borda do mapa: um lugar do canto não fica embaixo de um botão
     const p = nos.map(n => this.pos[n]), xs = p.map(q => q[0]), ys = p.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     const s = Math.max(this.minimo, Math.min(max, (this.l - md - me) / ((x1 - x0) * folga + 300), (this.a - mc - mb) / ((y1 - y0) * folga + 300))); this.voa({ x: (x0 + x1) / 2 + (md - me) / 2 / s, y: (y0 + y1) / 2 + (mb - mc) / 2 / s, s }, ja);
   }

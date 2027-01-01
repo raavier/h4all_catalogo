@@ -18,6 +18,10 @@ export function abreMapa(tela) {
 export const calmo = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const conta = (n, um, v) => `${n} ${n === 1 ? um : v}`;
 export const chega = t => t <= 1 ? 'dá para chegar neste turno' : t === 2 ? 'chega no próximo turno' : `chega em ${t} turnos, contando este`;
+/** O botão que anda o trecho deste turno de um plano mais longo: diz até onde a nave vai agora e quanto falta. */
+export const botaoPlano = (P, passos, turnos, destino, [um, varios], faz) => el('button', { class: 'pri cresce', id: 'plano', onclick: faz }, el('span', {}, `Ir até ${P.nome(passos.at(-1).no)}`), turnos > 1 && el('small', {}, `1º de ${turnos} ${varios} até ${P.nome(destino)}`));
+/** No cartão de um lugar: tocar não move nada. */
+export const soMostra = nave => el('p', { class: 'somostra' }, rico(`Tocar no mapa só mostra o plano. ${nave} só anda com o botão rosa **Ir**, embaixo.`));
 export const dado = n => el('span', { class: 'dado', role: 'img', 'aria-label': `dado ${n}` }, '⚀⚁⚂⚃⚄⚅'[n - 1] + ' ');
 const FORTES = ['dano', 'cumpriu', 'ficha', 'podevoltar', 'rival', 'gloria', 'disco'];
 export function aviso(l) { const a = $('#aviso'); l = l?.filter(x => x.k !== 'turno' || l.length === 1); a.hidden = !l?.length; if (l?.length) { poe(a, l.slice(-8).map(x => el('p', { class: FORTES.includes(x.k) ? 'forte' : '' }, x.dado ? dado(x.dado) : '', rico(x.t))), el('button', { class: 'x', 'aria-label': 'Fechar', onclick: () => { a.hidden = true; } }, '✕')); a.scrollTop = a.scrollHeight; } }
