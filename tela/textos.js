@@ -1,6 +1,7 @@
 // As explicações: o que é cada coisa e por que dá ou não dá. Textos nossos; os códigos são os parágrafos do manual.
 import { ZONAS } from '../motor/mapa.js';
 import { avalia, anda, alcance, netThrust, emergencia, parado, BURNS } from '../motor/viagem.js';
+import { novaConta } from './burns.js';
 import { passos as conta, escreve, classe } from '../motor/regua.js';
 import { TIPOS } from '../motor/diamonds.js';
 const per = n => `${n} ${n === 1 ? 'perigo' : 'perigos'}`, psTxt = n => `${n} ${n === 1 ? 'passo' : 'passos'}`, esp = n => `${n} ${n === 1 ? 'espaço' : 'espaços'}`;
@@ -57,6 +58,20 @@ export function lugaresDaMissao(P, m) {
     default: return { f: () => false, motivo: 'ela não depende do lugar.' };
   }
 }
+
+/** O que um passo gasta e ganha, com a mesma conta do motor: { ev, s }, ou null se o passo não dá. */
+export function evento(P, e, rota, emerg) {
+  const M = P.M, v = M.saida(e.no, rota), d = M.nos[v.para], ev = { de: e.no, no: v.para, nome: M.nome(v.para), nomeDe: M.nome(e.no), pivo: 0, entra: 0, ganho: 0, perigo: !!d.perigo, cinto: d.t === 'radhaz', site: !!d.site, emerg: !!emerg }, tinha = e.burns + e.bonus;
+  if (emerg) return { ev: { ...ev, sobraVirada: tinha, sobra: 0, ajuste: -tinha || 0 }, s: { ...e, no: v.para, entrou: rota, burns: 0, bonus: 0 } };
+  const a = avalia(M, P.nave, e, v, { volta: true }); if (!a.pode) return null; const s = anda(M, P.nave, e, v, a), ganho = s.bonus - (e.bonus - a.doBonus);
+  return { ev: { ...ev, pivo: a.custo.pivo, entra: a.custo.entra, saida: d.rotulo === 'saida', doBonus: a.doBonus, comb: a.doThrust * P.nave.consumo, ganho, fonte: ev.nome, sobraVirada: tinha - a.custo.pivo, sobra: s.burns + s.bonus }, s };
+}
+/** A conta de cada turno de uma rota ainda não andada. */
+export function contaRota(P, passos, emerg) {
+  const l = []; let e = P.estado, c = null;
+  for (const p of passos) { const t = p.turno ?? 1; if (c?.turno !== t) { if (c || t > 1) e = parado(e.no, netThrust(P.M, P.nave, e.no, e.wet).total, e.wet); l.push(c = novaConta(t, e, e.no, t === 1 && !!P.mov)); } const x = evento(P, e, p.rota, p.emerg || emerg); if (!x) { c.falhou = true; break; } c.evs.push(x.ev); e = x.s; } return l;
+}
+export const CINTO = '**Radiation Belt**: neste modo não acontece nada. No jogo completo, ele pode queimar cartas da nave.';
 
 /** A rota passo a passo, com o porquê de cada custo. Trechos sem custo seguidos viram uma linha só. */
 export function passoAPasso(P, passos) {

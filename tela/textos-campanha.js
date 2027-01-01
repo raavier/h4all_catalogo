@@ -2,6 +2,7 @@
 import { ZONAS } from '../motor/mapa.js';
 import { avalia, anda, alcance, sai, liga, wetDe, num, plural, BURN } from '../motor/voo.js';
 import { escreve, passos as conta, U } from '../motor/regua.js';
+import { novaConta } from './burns.js';
 const sinal = n => n > 0 ? `+${num(n)}` : n < 0 ? `−${num(-n)}` : '+0', passosTxt = n => plural(n, 'passo', 'passos');
 import * as K from './core.js';
 import * as M1 from './modulo1.js';
@@ -30,6 +31,19 @@ export function oque(P, no, net = P.mov?.n.net ?? P.ligadoNave()?.net ?? 0) {
 /** A conta do net thrust de um motor ligado, linha por linha. */
 export const contaThrust = n => n.partes.map(p => ({ t: p.zona != null ? `${p.t} ${ZONAS[p.zona]}` : p.t, v: p === n.partes[0] ? String(p.v) : sinal(p.v), regra: p.regra }));
 export const nomeMotor = n => n.m.nome + (n.ab ? ' com afterburn' : '');
+
+/** O que um passo gasta e ganha, com a mesma conta do motor: { ev, s }, ou null se o passo não dá. */
+export function evento(P, n, e, rota) {
+  const M = P.M, v = M.saida(e.no, rota), d = M.nos[v.para], a = avalia(M, n, e, v, P.regras); if (!a.pode) return null; const s = anda(M, n, e, v, a), tinha = e.burns + e.bonus, nome = M.nome(v.para), textos = [];
+  if (a.metodo === 'fabrica') textos.push('A fábrica dá o empurrão que falta ao motor.'); if (a.metodo === 'aerobrake') textos.push('Desceu planando, sem depender do net thrust.'); if (d.flyby && !a.fly) textos.push(`**${nome}**: sem bônus desta vez. ${a.azul ? 'Este flyby só empurra na season azul.' : 'O daqui já foi usado neste turno, ou o motor parou.'}`);
+  return { ev: { de: e.no, no: v.para, nome, nomeDe: M.nome(e.no), pivo: a.custo.pivo, pivoLivre: !!a.usaPivo, entra: a.custo.entra, lander: !!d.pouso, saida: d.rotulo === 'saida', doBonus: a.doBonus, comb: a.comb, ganho: a.fly > 0 ? a.fly : 0, fonte: nome, perigo: a.perigos > 0, cinto: d.t === 'radhaz', site: !!d.site, textos, sobraVirada: tinha - a.custo.pivo, sobra: s.burns + s.bonus }, s };
+}
+/** A conta de cada ano de uma rota ainda não andada. `r` traz o motor ligado, quando a rota é só deste ano. */
+export function contaRota(P, passos, r) {
+  const l = []; let n = r?.n ?? P.mov?.n, e = r?.e ?? P.mov?.e, c = null, no = P.no, wet = P.ligavelNave?.wet;
+  for (const p of passos) { const t = p.turno ?? 1; if (c?.turno !== t) { if (c) wet = wetDe(n, e); if (c || !n || t > 1) { n = liga(P.M, { ...P.ligavelNave, no, wet }, p.m, P.ctx); if (n.motivo) break; e = sai(no, n, { turno: t }); } l.push(c = novaConta(t, e, no, t === 1 && !!P.mov)); } const x = evento(P, n, e, p.rota); if (!x) { c.falhou = true; break; } c.evs.push(x.ev); e = x.s; no = x.ev.no; } return l;
+}
+export const CINTO = '**Radiation Belt**: no Race for Glory não acontece nada. No Core, ele pode queimar cartas do foguete.';
 
 export function passoAPasso(P, n, e0, passos) {
   const M = P.M, l = []; let e = e0, livres = 0; const solta = () => { if (livres) l.push({ t: `Desliza por ${plural(livres, 'espaço', 'espaços')}, de graça.` }); livres = 0; };

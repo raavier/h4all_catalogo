@@ -3,6 +3,7 @@
 import { $, el, poe, rico, par } from './util.js';
 import { Q } from './quadro.js';
 import { ZONAS } from '../motor/mapa.js';
+import { pulaViagem } from './viagem.js';
 
 const LETRAS = ['C', 'M', 'S', 'D', 'V', 'H'], MUITOS = 30;
 let aberta = false, texto = '', ligados = new Set(), foco = null, tudo = false, mais = false, dona = null, achados = [], grupos = [], I = null;
@@ -50,7 +51,7 @@ export function montaBusca() {
     oninput: e => { texto = e.target.value; pintaNomes(); }, onkeydown: e => { if (e.key === 'Enter') { const l = procura(Q.tela.P.M, texto); if (l.length) vai(l[0]); } if (e.key === 'Escape') { e.stopPropagation(); fechaBusca(); } } }), el('button', { class: 'x', 'aria-label': 'Fechar a busca', onclick: fechaBusca }, '✕')), el('div', { id: 'nomes' })), el('div', { id: 'filtroLigado', hidden: true }));
   $('#acoes').before(el('div', { id: 'filtros', hidden: true })); $('#acoes').addEventListener('click', fechaBusca, true);
 }
-function abre() { aberta = true; $('#aviso').hidden = true; refaz(); mostra(); if (matchMedia('(hover:hover)').matches) $('#nomeLugar').focus(); }
+function abre() { pulaViagem(); aberta = true; $('#aviso').hidden = true; refaz(); mostra(); if (matchMedia('(hover:hover)').matches) $('#nomeLugar').focus(); }
 export function fechaBusca() { if (!aberta) return false; aberta = false; texto = ''; mostra(); return true; }
 function mostra() { $('#busca').hidden = $('#filtros').hidden = !aberta; $('#painel').classList.toggle('buscando', aberta); $('#lupa').setAttribute('aria-expanded', aberta); $('#nomeLugar').value = texto; if (aberta) { pintaNomes(); $('#filtros').scrollTop = 0; } pintaFiltros(); }
 /** Um lugar na lista: a letra, onde fica e em quanto tempo se chega. */

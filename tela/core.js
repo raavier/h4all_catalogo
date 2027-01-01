@@ -58,6 +58,7 @@ export function cinto(P, net) {
   const mais = P.season === 'red' ? 2 : 0, l = P.riscoCinto(net), pior = l.map((x, i) => [i + 1, x]).filter(([, x]) => x.length); if (!P.naveP) return 'Ao entrar, role 1 dado, tire o net thrust e some 2 na season vermelha. Cai a carta com Rad-Hard menor que o resultado (H10).';
   return `Ao entrar: 1 dado − net thrust ${Math.max(0, net)}${mais ? ' + 2 da season vermelha' : ''}. Cai a carta com Rad-Hard menor que o resultado. ${pior.length ? `Hoje isso acontece tirando **${pior[0][0]}${pior[0][0] < 6 ? ' ou mais' : ''}**, e o primeiro a cair é ${lista(pior[0][1].map(f => f.nome))}. Não há FINAO para isto: só thrust, cartas resistentes ou outra rota.` : 'Com esta nave, **nenhum dado** derruba nada: pode passar tranquilo.'}`;
 }
+export const CINTO_MAPA = '**Radiation Belt** (o símbolo de radiação): ao entrar, role 1 dado. Ele pode queimar cartas da nave; quanto maior o net thrust, menor o risco.';
 export const riscoCintoPct = (P, net, n) => { const p = P.riscoCinto(net).filter(l => l.length).length / 6; return Math.round((1 - (1 - p) ** n) * 100); };
 export const PERDER = { glitch: 'O defeito fica no stack até alguém consertar. Prefira um que você vá usar pouco, ou de cartas com Rad-Hard variada.', explode: 'Ela volta para a mão: você só perde o que pagou para lançar.', corte: 'Ela vai para o fundo do baralho. Fique com as que formam o seu foguete.' };
 

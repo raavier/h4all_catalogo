@@ -1,8 +1,7 @@
 // A tela do Space Diamonds. Mostra o pedido do motor, devolve a opção escolhida e explica cada lugar do mapa.
 /* global imagem */
 import { $, el, poe, rico, par, janela } from './util.js';
-import { corCusto } from './mapa.js';
-import { Q, abreMapa, aviso, pil, menu, diario, conta, chega, calmo, garante, balao, botaoPlano, soMostra } from './quadro.js';
+import { Q, abreMapa, aviso, pil, menu, diario, conta, chega, calmo, garante, balao, botaoPlano, soMostra, legenda } from './quadro.js';
 import * as T from './textos.js';
 import { comoSeJoga, confirma } from './inicio.js';
 import { Diamonds, TIPOS } from '../motor/diamonds.js';
@@ -11,14 +10,16 @@ import { destinos } from '../motor/dica.js';
 import { CASAS, escreve } from '../motor/regua.js';
 import { salva } from '../partidas.js';
 import { atualizaBusca } from './busca.js';
+import { narra, secaoConta } from './viagem.js';
+import { novaConta, sobraDe, soma, etiquetas } from './burns.js';
 
-let D, P, reg, mapa, sel = null, rotaN = 0, alvo = null, grupos = [], A = null, V = null, ocupado = false, dicas = null;
+let D, P, reg, mapa, sel = null, rotaN = 0, alvo = null, grupos = [], A = null, V = null, ocupado = false, dicas = null, viagem = null;
 const op = k => P.pedido?.opcoes.findIndex(o => o.k === k) ?? -1;
 const podeMover = () => !P.fim && (P.pedido.k === 'mover' || (P.pedido.k === 'turno' && !P.moveu));
 
 // ---------- abrir, guardar, responder ----------
 export function abre(r, nova) {
-  D = Q.D; P = new Diamonds(D, r.config, r.respostas); reg = r; sel = alvo = dicas = null; grupos = []; ocupado = false; mapa = abreMapa({ get P() { return P; }, toque, paira, perto, pinta: pintaMapa, busca });
+  D = Q.D; P = new Diamonds(D, r.config, r.respostas); reg = r; sel = alvo = dicas = viagem = null; grupos = []; ocupado = false; mapa = abreMapa({ get P() { return P; }, toque, paira, perto, pinta: pintaMapa, busca });
   renova(); mapa.enquadra(perto(), { ja: true }); if (nova) { grava(); abertura(); } else if (P.fim) fim();
 }
 function grava() { const p = P.fim && { total: P.fim.total, nivel: P.fim.nivel.nome, voltou: P.fim.voltou }; salva({ ...reg, respostas: [...P.respostas], resumo: `turno ${P.turno}, ${conta(P.fichas.length, 'ficha', 'fichas')}, ${P.nome(P.no)}`, fim: p || null }); }
@@ -28,13 +29,15 @@ function responde(i) { const n = P.log.length; P.responder(i); return P.log.slic
 function acao(i) { if (i < 0 || ocupado) return; grupos.push(P.respostas.length); const novas = responde(i); if (novas.some(l => l.k === 'turno')) sel = null; depois(novas); }
 /** Depois de "ficha de gema, 6 VP", diz o que é aquilo e para que serve. Só na tela: o diário continua como o motor escreveu. */
 const comExplicacao = l => l.flatMap(x => { if (x.k !== 'ficha') return [x]; const q = T.oqueFicha(P, x.ficha.tipo, x.ficha); return [x, { k: 'oque', t: q.texto }, ...(q.missao ? [{ k: 'oque', t: q.missao }] : [])]; });
-function depois(novas) { grava(); dicas = null; renova(); aviso(comExplicacao(novas)); if (P.fim) fim(); }
-function desfaz() { let g = grupos.pop() ?? P.respostas.length - 1; while (g >= P.respostas.length && grupos.length) g = grupos.pop(); g = Math.max(P.limite, Math.min(g, P.respostas.length - 1)); if (!P.podeDesfazer) return; P.reinicia(P.respostas.slice(0, g)); grava(); aviso(null); dicas = null; renova(); }
-/** Anda a rota inteira, um espaço por vez; para se um perigo danificar a nave. A meio caminho, o lugar escolhido vira o destino. */
+function depois(novas) { grava(); dicas = null; if (novas.some(l => l.k === 'turno')) viagem = null; renova(); aviso(comExplicacao(novas)); if (P.fim) fim(); }
+function desfaz() { let g = grupos.pop() ?? P.respostas.length - 1; while (g >= P.respostas.length && grupos.length) g = grupos.pop(); g = Math.max(P.limite, Math.min(g, P.respostas.length - 1)); if (!P.podeDesfazer) return; P.reinicia(P.respostas.slice(0, g)); grava(); aviso(null); dicas = viagem = null; renova(); }
+/** Anda a rota inteira; para se um perigo danificar a nave. Primeiro responde e guarda tudo; só depois conta a viagem na tela, devagar. A meio caminho, o lugar escolhido vira o destino. */
 async function segue(passos) {
-  if (ocupado) return; const esta = P; ocupado = true; grupos.push(P.respostas.length); const novas = []; aviso(null);
-  for (const p of passos) { const i = P.pedido.opcoes.findIndex(o => o.k === 'passo' && o.rota === p.rota && o.para === p.no); if (i < 0) break; const l = responde(i); novas.push(...l); mapa.cena = { ...mapa.cena, nave: { no: P.no, tipo: P.nave.tipo }, alcance: null, sel: null }; mapa.pede(); if (!calmo()) await new Promise(r => setTimeout(r, 110)); if (P !== esta) return; if (P.fim || P.pedido.k !== 'mover' || l.some(x => x.k === 'dano')) break; }
-  ocupado = false; if (sel != null && sel !== P.no) alvo = sel; sel = null; if (alvo === P.no || P.fim) alvo = null; depois(novas.filter(l => l.k !== 'passo' || /burn|bônus|combust/.test(l.t)));
+  if (ocupado) return; const esta = P, tipo = P.nave.tipo, dados = []; ocupado = true; grupos.push(P.respostas.length); const novas = []; aviso(null);
+  if (!viagem || !P.mov) viagem = novaConta(P.turno, P.estado, P.no, !!P.mov); else { const e = P.estado, d = e.burns + e.bonus - sobraDe(viagem); if (d) viagem.evs.push({ de: P.no, no: P.no, nome: P.nome(P.no), pivo: 0, entra: 0, ganho: d, fonte: 'isofuel', sobra: e.burns + e.bonus }); }
+  for (const p of passos) { const i = P.pedido.opcoes.findIndex(o => o.k === 'passo' && o.rota === p.rota && o.para === p.no); if (i < 0) break; const { ev } = T.evento(P, P.estado, p.rota, P.pedido.opcoes[i].emerg), l = responde(i); ev.log = l; if (ev.cinto && !viagem.cinto) { viagem.cinto = true; ev.textos = [T.CINTO]; } viagem.evs.push(ev); dados.push({ de: ev.de, rota: p.rota, ev }); novas.push(...l); if (P.fim || P.pedido.k !== 'mover' || l.some(x => x.k === 'dano')) break; }
+  grava(); await narra(viagem, dados, tipo); if (P !== esta || Q.tela?.P !== esta) return;
+  ocupado = false; if (sel != null && sel !== P.no) alvo = sel; sel = null; if (alvo === P.no || P.fim) alvo = null; depois(novas.filter(l => !['passo', 'bonus', 'perigo', 'pouso', 'parou'].includes(l.k)));
 }
 
 // ---------- o que aparece ----------
@@ -46,15 +49,15 @@ function alcancaEste(e) { const a = alcance(P.M, P.nave, e, { volta: P.podeVolta
 function pintaMapa() {
   const c = { nave: { no: P.no, tipo: P.nave.tipo }, sel, alvo, rotas: [], fichas: [...P.fichasMapa].map(([no, f]) => [no, { letra: f.esp, gotas: P.vistas.get(no), escolhida: P.pedido?.alvos?.includes(no) }]) };
   if (A && Q.verAlcance) c.alcance = [...A].map(([no, l]) => [no, l[0]]);
-  const r = sel != null && A?.get(sel)?.[rotaN]; if (r) c.rotas = [{ de: P.no, passos: r.passos }]; else { const t = sel ?? alvo, v = t != null && V?.para(t); if (v) c.rotas = [{ de: P.no, passos: v.passos.map(p => ({ ...p, turno: p.turno + P.turno - 1 })) }]; }
+  const r = sel != null && A?.get(sel)?.[rotaN]; if (r) { c.rotas = [{ de: P.no, passos: r.passos }]; c.etiquetas = etiquetas(T.contaRota(P, r.passos, r.emerg)); } else { const t = sel ?? alvo, v = t != null && V?.para(t); if (v) { c.rotas = [{ de: P.no, passos: v.passos.map(p => ({ ...p, turno: p.turno + P.turno - 1 })) }]; c.etiquetas = etiquetas(T.contaRota(P, v.passos)); } }
   mapa.cena = c; mapa.pede();
-  poe($('#legenda'), c.alcance && ['0', '1', '2', '3+'].map((t, i) => { const b = el('i'); b.style.borderColor = corCusto(i); return el('span', {}, b, t); }), c.alcance && el('span', {}, 'burns'), c.alcance && el('span', {}, el('i', { class: 't' }), 'perigo')); $('#legenda').hidden = !c.alcance;
+  legenda(!!c.alcance, T.CINTO);
 }
 function topo() {
   const e = P.fim ? null : P.estado, n = P.thrust, rest = P.turnoRival && P.turnoRival + 3 - P.turno, pl = P.placar();
   poe($('#topo'), el('button', { id: 'menu', 'aria-label': 'Menu', onclick: () => menu(P, () => comoSeJoga('sd')) }, '☰'),
     pil('turno', P.turnoRival ? `${P.turno}/${P.turno > P.turnoRival ? P.turnoRival + 3 : P.turnoRival}` : P.turno, P.turnoRival ? (P.turno > P.turnoRival ? 'últimos turnos' : 'rival volta') : 'turno', () => janela('O relógio', par(P.turnoRival ? `O rival volta a LEO no turno **${P.turnoRival}**. Depois disso há mais 3 turnos, e o jogo acaba no fim do turno **${P.turnoRival + 3}**${rest >= 0 ? `: faltam ${rest}` : ''}.` : 'Você escolheu jogar sem pressa: o jogo só acaba quando você voltar a LEO com 4 fichas ou mais.'), P.turnoRival && par('Voltar até o turno do rival vale 4 VP. Depois dele, 3 VP.')), rest !== null && rest <= 3 ? 'alerta' : ''),
-    pil('thrust', P.moveu ? '–' : P.mov ? `${e.burns + e.bonus} de ${n.total}` : `${e ? e.burns + e.bonus : n.total}`, P.mov ? 'burns restantes' : 'net thrust', () => janela('Net thrust: quantos burns você tem', T.contaThrust(P).map(par), P.mov && par(`Neste movimento restam **${BURNS(P.mov.burns)}**${P.mov.bonus ? ` e **${P.mov.bonus} de bônus**` : ''}.`))),
+    pil('thrust', P.moveu ? '–' : P.mov ? `${e.burns + e.bonus}` : `${e ? e.burns + e.bonus : n.total}`, P.mov ? 'burns restantes' : 'net thrust', () => janela('Net thrust: quantos burns você tem', T.contaThrust(P).map(par), P.mov && par(`Neste movimento ${P.mov.burns === 1 ? 'resta' : 'restam'} **${BURNS(P.mov.burns)}**${P.mov.bonus ? ` e **${P.mov.bonus} de bônus**` : ''}.`))),
     P.foguete && pil('agua', `${P.passos}`, `combustível · wet ${escreve(P.wet)}`, () => janela('A régua de combustível', regua(), T.contaCombustivel(P).map(par)), P.passos < P.nave.consumo * 2 ? 'alerta' : ''),
     pil('fichas', `${P.fichas.length}/4`, P.podeVoltar ? 'pode voltar' : 'fichas', () => minhasFichas()), pil('vp', pl.total, 'VP agora', () => pontos('Seus pontos agora')));
 }
@@ -70,7 +73,7 @@ function minhasFichas() {
 // ---------- o painel ----------
 function painel() {
   const c = $('#corpo'), k = P.pedido?.k; c.scrollTop = 0;
-  if (P.fim) poe(c, resumoFim()); else if (k === 'perder') poe(c, telaPerder()); else if (k === 'scanner') poe(c, telaScanner()); else if (sel != null) poe(c, cartao(sel)); else poe(c, agora(), dicas && telaDicas(), operacoes(), secaoMissoes(), ultimo());
+  if (P.fim) poe(c, resumoFim()); else if (k === 'perder') poe(c, telaPerder()); else if (k === 'scanner') poe(c, telaScanner()); else if (sel != null) poe(c, cartao(sel)); else poe(c, agora(), secaoConta(viagem), dicas && telaDicas(), operacoes(), secaoMissoes(), ultimo());
   acoes();
 }
 function acoes() {
@@ -88,7 +91,7 @@ function encerra(i) {
 }
 function agora() {
   const k = P.pedido.k, no = P.no, site = P.M.nos[no].site; let t, s;
-  if (k === 'mover') { const b = P.mov.burns + P.mov.bonus; t = `Em movimento: ${b ? 'restam ' + BURNS(b) : 'sem burns, mas ainda dá para deslizar'}`; s = 'Toque num espaço marcado para continuar, ou use **Parar aqui**. Parar encerra o movimento do turno; depois, use **Encerrar turno**.'; if (alvo != null && !alvoVai()) { t = 'O trecho deste turno está feito'; s = `Próximo passo: **Parar aqui** e, depois, **Encerrar turno**. No turno que vem, a viagem até **${P.nome(alvo)}** continua. ${b ? `Ainda restam ${BURNS(b)}, se quiser mudar de caminho.` : ''}`; } }
+  if (k === 'mover') { const b = P.mov.burns + P.mov.bonus; t = `Em movimento: ${b ? (b === 1 ? 'resta ' : 'restam ') + BURNS(b) : 'sem burns, mas ainda dá para deslizar'}`; s = 'Toque num espaço marcado para continuar, ou use **Parar aqui**. Parar encerra o movimento do turno; depois, use **Encerrar turno**.'; if (alvo != null && !alvoVai()) { t = 'O trecho deste turno está feito'; s = `Próximo passo: **Parar aqui** e, depois, **Encerrar turno**. No turno que vem, a viagem até **${P.nome(alvo)}** continua. ${b ? `Ainda ${b === 1 ? 'resta' : 'restam'} ${BURNS(b)}, se quiser mudar de caminho.` : ''}`; } }
   else if (op('descobrir') >= 0) { t = `Pegue a ficha de ${P.nome(no)}`; s = P.moveu ? 'Você ainda tem a operação deste turno.' : 'Pegue a ficha e, no mesmo turno, siga viagem: a operação pode vir antes do movimento.'; }
   else if (!P.moveu) { t = P.podeVoltar ? 'Voltar a LEO ou buscar mais fichas?' : P.fichas.length ? `Faltam ${4 - P.fichas.length} para poder voltar` : 'Escolha para onde ir'; s = P.semForca ? T.porqueNao(P, P.M.leo === no ? P.M.viz[no][0].para : no)[0] : `Os anéis coloridos mostram até onde a nave vai com ${BURNS(P.thrust.total)}. Toque em qualquer lugar do mapa, mesmo fora do alcance, para saber por quê.`; }
   else { t = 'Você já se moveu'; s = P.operou ? 'E já fez a operação. Encerre o turno.' : site ? 'Veja se há uma operação útil aqui; depois, encerre o turno.' : 'O scanner é a única operação fora de um site. Depois, encerre o turno.'; if (alvo != null) s = `Próximo passo: **Encerrar turno**. No turno que vem, a viagem até **${P.nome(alvo)}** continua.${P.operou ? '' : site ? ' Antes, veja se há uma operação útil aqui.' : ' Antes, se quiser, use o scanner, a única operação fora de um site.'}`; }
@@ -142,11 +145,12 @@ function cartao(no) {
 }
 function rotas(no, rs) {
   const nomes = rs.length === 1 ? [rs[0].perigos ? 'A rota' : 'A rota, sem perigo'] : rs.map((r, i) => i === 0 ? 'A mais barata' : i === rs.length - 1 ? 'A mais segura' : 'No meio-termo');
-  return el('div', {}, el('p', {}, el('b', {}, rs[0].emerg ? 'Dá, com a vela de emergência: ela anda 1 espaço, sem gastar nada.' : 'Dá para chegar neste turno.')), rs.map((r, i) => { const l = r.emerg ? [] : T.passoAPasso(P, r.passos); return el('div', { class: 'rota' + (i === rotaN ? ' sim' : ''), onclick: () => { if (rotaN !== i) { rotaN = i; painel(); pintaMapa(); } } }, el('b', {}, nomes[i]), ` · ${T.resumoRota(P, r)}`, r.perigos > 0 && el('small', {}, el('br'), `${T.risco(r.perigos)}${P.fichas.length ? `: perderia ${Math.ceil(P.fichas.length / 2)} de ${conta(P.fichas.length, 'ficha', 'fichas')}` : '; sem fichas, só interrompe o movimento'}. Com perigo no caminho, não dá para desfazer.`), i === rotaN && l.length > 0 && el('details', {}, el('summary', {}, 'Por que custa isso? Passo a passo'), el('ol', {}, l.map(x => el('li', { class: x.perigo ? 'p' : x.c ? 'g' : '' }, rico(x.t)))))); }), P.M.nos[no].site && !P.operou && P.fichasMapa.has(no) && el('p', { class: 'peq' }, 'Pousando agora, você ainda pode pegar a ficha neste mesmo turno.'));
+  return el('div', {}, el('p', {}, el('b', {}, rs[0].emerg ? 'Dá, com a vela de emergência: ela anda 1 espaço, sem gastar nada.' : 'Dá para chegar neste turno.')), rs.map((r, i) => { const l = r.emerg ? [] : T.passoAPasso(P, r.passos); return el('div', { class: 'rota' + (i === rotaN ? ' sim' : ''), onclick: () => { if (rotaN !== i) { rotaN = i; painel(); pintaMapa(); } } }, el('b', {}, nomes[i]), ` · ${T.resumoRota(P, r)}`, !r.emerg && el('small', {}, el('br'), rico(`Burns: ${soma(T.contaRota(P, r.passos)[0])}`)), r.perigos > 0 && el('small', {}, el('br'), `${T.risco(r.perigos)}${P.fichas.length ? `: perderia ${Math.ceil(P.fichas.length / 2)} de ${conta(P.fichas.length, 'ficha', 'fichas')}` : '; sem fichas, só interrompe o movimento'}. Com perigo no caminho, não dá para desfazer.`), i === rotaN && l.length > 0 && el('details', {}, el('summary', {}, 'Por que custa isso? Passo a passo'), el('ol', {}, l.map(x => el('li', { class: x.perigo ? 'p' : x.c ? 'g' : '' }, rico(x.t)))))); }), P.M.nos[no].site && !P.operou && P.fichasMapa.has(no) && el('p', { class: 'peq' }, 'Pousando agora, você ainda pode pegar a ficha neste mesmo turno.'));
 }
+const contaDe = (contas, t) => { const c = contas.find(x => x.turno === t); return c && !c.falhou && el('small', { class: 'soma' }, rico(`Burns: ${soma(c)}`)); };
 function naoDa(no, v) {
-  const ja = !podeMover(), pq = ja ? ['Você já se moveu neste turno: é um movimento por turno (iD1).'] : T.porqueNao(P, no);
-  const porTurno = v && Object.entries(Object.groupBy(v.passos, p => p.turno)).map(([t, l]) => { const ult = l.at(-1), sem = l.every(p => !p.emerg); return el('li', {}, `${+t === 1 ? 'Neste turno' : 'Turno ' + (+t + P.turno - 1)}: até `, el('b', {}, P.nome(ult.no)), sem ? '' : ' (vela de emergência)', l.some(p => P.M.nos[p.no].perigo) ? ', com perigo' : ''); });
+  const contas = v ? T.contaRota(P, v.passos) : [], ja = !podeMover(), pq = ja ? ['Você já se moveu neste turno: é um movimento por turno (iD1).'] : T.porqueNao(P, no);
+  const porTurno = v && Object.entries(Object.groupBy(v.passos, p => p.turno)).map(([t, l]) => { const ult = l.at(-1), sem = l.every(p => !p.emerg); return el('li', {}, `${+t === 1 ? 'Neste turno' : 'Turno ' + (+t + P.turno - 1)}: até `, el('b', {}, P.nome(ult.no)), sem ? '' : ' (vela de emergência)', l.some(p => P.M.nos[p.no].perigo) ? ', com perigo' : '', sem && contaDe(contas, +t)); });
   return [el('p', {}, el('b', {}, ja ? 'Neste turno, não mais.' : 'Não dá para chegar neste turno. Por quê:')), el('div', { class: 'pq' }, pq.map(par)), v ? el('div', { class: 'rota sim' }, el('b', {}, chega(v.turnos)[0].toUpperCase() + chega(v.turnos).slice(1)), v.gastos && P.nave.consumo ? `, gastando ${conta(v.gastos * P.nave.consumo, 'passo', 'passos')} de combustível` : '', el('ul', {}, porTurno), v.turnos > 1 && el('p', { class: 'peq' }, 'Parar no caminho ajuda: no turno seguinte os burns voltam, e a saída é para qualquer lado, sem pagar virada.'), el('button', { onclick: () => { alvo = alvo === no ? null : no; if (alvo != null) sel = null; painel(); pintaMapa(); } }, alvo === no ? 'Tirar o destino' : 'Marcar como destino')) : !(no === P.M.leo && !P.podeVoltar) && par('E nem em 12 turnos, sem abastecer no caminho.')];
 }
 function ficha(s, no) { const c = T.chances(D.sd, s.tipo), g = P.vistas.get(no); return el('section', {}, el('h3', {}, `O que pode ser a ficha ${s.tipo}`), g != null && par(`O scanner viu **${conta(g, 'gota', 'gotas')}**.`), el('p', {}, c.l.map(x => `${x.pct}% ${x.nome} (${x.min === x.max ? x.min : `${x.min} a ${x.max}`} VP)`).join(' · ')), el('p', { class: 'peq' }, `Em média, ${c.media.toFixed(1).replace('.', ',')} VP.`)); }
