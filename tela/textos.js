@@ -22,6 +22,21 @@ export function oque(M, no) {
 /** O que pode sair numa ficha desta letra. */
 export function chances(sd, letra) { const l = sd.fichas[letra], n = l.reduce((a, x) => a + x.n, 0), t = {}; for (const x of l) { t[x.tipo] ??= { n: 0, min: 9, max: 0 }; t[x.tipo].n += x.n; t[x.tipo].min = Math.min(t[x.tipo].min, x.vp); t[x.tipo].max = Math.max(t[x.tipo].max, x.vp); } return { n, media: l.reduce((a, x) => a + x.n * x.vp, 0) / n, l: Object.entries(t).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => ({ tipo: k, nome: TIPOS[k], ...v, pct: Math.round(v.n / n * 100) })) }; }
 
+// ---------- fichas: o que é cada tipo e para que serve nesta partida ----------
+const TIPO_E = { gelo: 'água congelada', ciencia: 'uma descoberta para os cientistas', gema: 'pedras preciosas', vida: 'sinais de vida', industrial: 'material bom para a indústria', isofuel: 'um combustível raro e forte' };
+const GUARDA = 'Não se gasta: guarde até o fim, pelos VP.', PERDE = 'mas você perde a ficha e os VP dela';
+/** Uma ou duas frases sobre um tipo de ficha. Com `f`, fala daquela ficha; sem ela, do tipo em geral. Devolve { nome, texto, missao }. */
+export function oqueFicha(P, tipo, f) {
+  const nome = TIPOS[tipo][0].toUpperCase() + TIPOS[tipo].slice(1), gasta = tipo === 'isofuel' || (P.foguete && (f ? f.gotas > 0 : ['gelo', 'ciencia'].includes(tipo)));
+  const uso = tipo === 'isofuel' ? `Guarde pelos VP, ou gaste ao se mover: dá +2 bonus burns só naquele turno, ${PERDE}.`
+    : gasta && f ? `Guarde pelos VP, ou gaste como combustível: +${f.gotas} ${f.gotas === 1 ? 'tanque' : 'tanques'} de água, ${PERDE}.`
+    : gasta && tipo === 'gelo' ? `Guarde pelos VP, ou gaste como combustível: 1 tanque de água por gota, ${PERDE}.`
+    : gasta ? `Guarde pelos VP. Se tiver gotas, também pode virar combustível: 1 tanque de água por gota, ${PERDE}.`
+    : tipo === 'gelo' ? 'Só um foguete usa a água como combustível. Na sua sail, guarde até o fim, pelos VP.' : GUARDA;
+  const m = P.missoes.find(m => m.regra.k === 'tipo' && m.regra.tipo === tipo), q = m && P.progresso(m);
+  return { nome, texto: `**${nome}**: ${TIPO_E[tipo]}. ${uso}`, missao: m ? `Conta para a sua missão **${m.nome}**: você tem ${q.feito} de ${q.n}.${gasta ? ' Se gastar, ela deixa de contar.' : ''}` : null };
+}
+
 /** A rota passo a passo, com o porquê de cada custo. Trechos sem custo seguidos viram uma linha só. */
 export function passoAPasso(P, passos) {
   const M = P.M, l = []; let e = P.estado, livres = 0; const solta = () => { if (livres) l.push({ t: `Desliza por ${esp(livres)}, de graça.`, c: 0 }); livres = 0; };

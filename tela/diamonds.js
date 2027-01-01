@@ -25,7 +25,9 @@ function grava() { const p = P.fim && { total: P.fim.total, nivel: P.fim.nivel.n
 const perto = () => { const l = [P.no]; if (A) { const s = [...A].filter(([n]) => P.fichasMapa.has(n)).sort((a, b) => a[1][0].gastos - b[1][0].gastos).slice(0, 8).map(x => x[0]); l.push(...s); } return l; };
 function responde(i) { const n = P.log.length; P.responder(i); return P.log.slice(n); }
 function acao(i) { if (i < 0 || ocupado) return; grupos.push(P.respostas.length); const novas = responde(i); if (novas.some(l => l.k === 'turno')) sel = null; depois(novas); }
-function depois(novas) { grava(); dicas = null; renova(); aviso(novas); if (P.fim) fim(); }
+/** Depois de "ficha de gema, 6 VP", diz o que é aquilo e para que serve. Só na tela: o diário continua como o motor escreveu. */
+const comExplicacao = l => l.flatMap(x => { if (x.k !== 'ficha') return [x]; const q = T.oqueFicha(P, x.ficha.tipo, x.ficha); return [x, { k: 'oque', t: q.texto }, ...(q.missao ? [{ k: 'oque', t: q.missao }] : [])]; });
+function depois(novas) { grava(); dicas = null; renova(); aviso(comExplicacao(novas)); if (P.fim) fim(); }
 function desfaz() { let g = grupos.pop() ?? P.respostas.length - 1; while (g >= P.respostas.length && grupos.length) g = grupos.pop(); g = Math.max(P.limite, Math.min(g, P.respostas.length - 1)); if (!P.podeDesfazer) return; P.reinicia(P.respostas.slice(0, g)); grava(); aviso(null); dicas = null; renova(); }
 /** Anda a rota inteira, um espaço por vez; para se um perigo danificar a nave. A meio caminho, o lugar escolhido vira o destino. */
 async function segue(passos) {
@@ -58,7 +60,12 @@ function topo() {
 function regua() { const s = P.seco; return el('div', { class: 'regua', 'aria-label': 'Casas da régua' }, CASAS.filter(c => c <= Math.max(P.wet, 288) + 72).map(c => el('span', { class: c === P.wet ? 'wet' : c === s ? 'dry' : c > s && c < P.wet ? 'cheio' : '' }, escreve(c)))); }
 function pontos(t, ...mais) { const p = P.placar(); return janela(t, el('table', {}, el('tbody', {}, el('tr', {}, el('td', {}, `Fichas (${P.fichas.length})`), el('td', {}, p.fichas)), p.missoes.map(m => el('tr', {}, el('td', {}, `${m.ok ? '✓' : '○'} ${m.nome}${m.ok ? '' : `, vale ${m.vp}`}`), el('td', {}, m.ok ? m.vp : 0))), el('tr', {}, el('td', {}, P.voltou ? `Volta a LEO no turno ${P.voltou}` : 'Volta a LEO'), el('td', {}, p.corrida)), el('tr', {}, el('td', {}, el('b', {}, 'Total')), el('td', {}, el('b', {}, p.total))))), mais); }
 const fotoFicha = f => [imagem(f.img, 'p', { alt: '' }), el('small', {}, TIPOS[f.tipo]), el('b', {}, `${f.vp} VP`)];
-function minhasFichas() { janela('Suas fichas', P.fichas.length ? el('div', { class: 'fichas' }, P.fichas.map(f => el('span', {}, fotoFicha(f)))) : par('Nenhuma ainda. Pouse num site e use a operação Discovery.'), par('Com **4 ou mais**, você pode voltar a LEO. Num dado de perigo com 1, perde metade delas.'), P.foguete ? par('Fichas com gotas viram água; isofuel vira 2 bonus burns. Gastar tira os VP.') : par('Isofuel vira 2 bonus burns. Gastar tira os VP.')); }
+const tipoFicha = (t, fotos) => { const q = T.oqueFicha(P, t); return el('section', { class: 'tipo', 'data-tipo': t }, fotos, par(q.texto), q.missao && el('p', { class: 'certa' }, rico(q.missao))); };
+function minhasFichas() {
+  const tenho = Object.keys(TIPOS).filter(t => P.fichas.some(f => f.tipo === t)), faltam = Object.keys(TIPOS).filter(t => !tenho.includes(t));
+  janela('Suas fichas', tenho.length ? tenho.map(t => tipoFicha(t, el('div', { class: 'fichas' }, P.fichas.filter(f => f.tipo === t).map(f => el('span', {}, fotoFicha(f)))))) : par('Nenhuma ainda. Pouse num site e use a operação Discovery.'), par('Com **4 ou mais**, de qualquer tipo, você pode voltar a LEO. Num dado de perigo com 1, perde metade delas.'),
+    faltam.length > 0 && el('details', { open: !tenho.length }, el('summary', {}, tenho.length ? 'Os outros tipos de ficha' : 'Os tipos de ficha'), faltam.map(t => tipoFicha(t))));
+}
 // ---------- o painel ----------
 function painel() {
   const c = $('#corpo'), k = P.pedido?.k; c.scrollTop = 0;

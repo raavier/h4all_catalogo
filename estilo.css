@@ -55,3 +55,4 @@ th{text-align:left;font-weight:400;color:var(--fraco);font-size:.85rem}.tq td,.t
 /* partidas que ainda não foram para a conta */
 #menu{position:relative}body[data-nuvem=aparelho] #menu::after{content:'';position:absolute;top:5px;right:5px;width:10px;height:10px;border-radius:50%;background:#ff9d42;box-shadow:0 0 0 2px #0b0d1c}
 .id{font-family:ui-monospace,monospace;user-select:all;letter-spacing:.04em}
+section.tipo{margin-top:10px;border-left:3px solid var(--linha);padding-left:12px}section.tipo .certa{color:var(--verde)}
