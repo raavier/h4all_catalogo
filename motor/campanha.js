@@ -35,6 +35,12 @@ export class Campanha extends Nucleo {
   /** O stack que usa a Fuel Strip agora: o foguete ou, com o Módulo 2, uma Bernal. */
   get tanque() { return 'foguete'; }
   get tq() { return this.p[this.tanque]; }
+  /** De onde o próximo foguete sai: onde estão os Aquas. */
+  get porto() { return this.p.leo.no; }
+  /** Quantas vezes se paga a massa para lançar até lá. */
+  get dobro() { return 1; }
+  /** A nave que se move usa a Fuel Strip? */
+  get deTanque() { return true; }
   get tqMoveu() { return this.moveu; }
   /** Os lugares onde se vende, se volta e se conserta: LEO e, com o Módulo 2, o Home Bernal. */
   get casas() { return [this.M.leo]; }
@@ -143,7 +149,7 @@ export class Campanha extends Nucleo {
     for (;;) {
       this.antes(); yield* this.arruma(); const nao = [], ops = [...(this.naveMoveu ? [] : this.saidas(nao)), ...this.operacoes(nao), ...this.livres(nao), { k: 'fim', texto: 'Encerrar o ano', passa: true }];
       const r = yield* this.escolhe(`Ano ${this.ano}`, ops, { sempre: true, k: 'turno', nao });
-      if (r.k === 'fim') return; if (r.k === 'passo') { yield* this.move(r); this.fimDoMove(); this.tickerTape(); } else if (this['op_' + r.k]) yield* this.executa(r); else this['faz_' + r.k](r);
+      if (r.k === 'fim') return; if (r.k === 'passo') { yield* this.move(r); this.fimDoMove(); this.tickerTape(); } else if (this['op_' + r.k]) yield* this.executa(r); else if (r.k === 'desancorar') yield* this.livreComEscolha(r); else this['faz_' + r.k](r);
     }
   }
 
@@ -204,7 +210,7 @@ export class Campanha extends Nucleo {
   desmancha(k) { const s = this.p[k]; for (const c of [...s.cartas]) this.volta(k, c); if (k !== 'leo') this.p[k] = null; }
   volta(k, c) {
     this.tira(k, c.id); if (c.id !== this.crew.id) { this.mao.push(c.id); return; }
-    if (c.gloria !== undefined) { this.guardadas.push({ zona: c.gloria, vp: 1 }); this.diz(`A glória de ${ZONAS[c.gloria]} fica com você, mas só pelo lado de 1 VP (Lb).`, { k: 'gloria' }); } this.p.leo.cartas.push({ id: c.id, lado: c.lado }); this.diz(`A Crew volta a ${this.pil('leo')}.`, { k: 'crew' });
+    if (c.gloria !== undefined) { this.guardadas.push({ zona: c.gloria, vp: 1 }); this.diz(`A glória de ${ZONAS[c.gloria]} fica com você, mas só pelo lado de 1 VP (Lb).`, { k: 'gloria' }); } this.p.leo.cartas.push({ id: c.id, lado: c.lado }); this.diz(`A Crew volta ${this.emCasa(this.p.leo.no) && this.casas.length > 1 ? 'ao Home Bernal' : 'a LEO'}.`, { k: 'crew' });
   }
   /** Chegar a LEO com uma glória vira o lado mais valioso (La). */
   tickerTape() { for (const k of this.casas.flatMap(n => this.aqui(n))) for (const c of this.p[k].cartas) if (c.gloria !== undefined) { const vp = this.dados.rfg.glorias[c.gloria]; this.guardadas.push({ zona: c.gloria, vp }); this.diz(`Desfile em Nova York! A glória de ${ZONAS[c.gloria]} chegou a ${this.emCasa(this.M.leo) && this.casas.length > 1 ? 'casa' : 'LEO'}: vale ${vp} VP (La).`, { k: 'cumpriu' }); delete c.gloria; } }
@@ -217,6 +223,7 @@ export class Campanha extends Nucleo {
   }
   /** Um stack com tanque acabou de nascer: o tanque começa vazio. */
   zera(k) { const s = this.p[k]; if (s?.wet !== undefined) s.wet = this.secoDe(s); }
+  ondeEsta(id) { return Object.keys(this.p).find(k => this.p[k]?.cartas.some(c => c.id === id)); }
   tira(k, id) { this.ajusta(() => { const s = this.p[k]; s.cartas.splice(s.cartas.findIndex(c => c.id === id), 1); }); }
   limpa(k) { const s = this.p[k]; if (k !== 'leo' && s && !s.cartas.length && !s.ft && !s.iso) { if (s.wet !== undefined && passos(s.wet, this.secoDe(s))) this.diz('O combustível que restava se perde com o foguete.', { k: 'agua' }); this.p[k] = null; } }
   cria(k, no) { this.p[k] ??= k === 'foguete' || k.startsWith('bernal') ? { no, cartas: [], ft: 0, wet: U, cor: 'agua' } : { no, cartas: [], ft: 0 }; return this.p[k]; }
@@ -247,7 +254,7 @@ export class Campanha extends Nucleo {
       if (this.fabricas.has(cn)) { if (!this.colonias.has(cn)) l.push({ k: 'colonia', no: cn, texto: `Fundar uma colônia em ${this.nome(cn)}` }); } else nao.push({ k: 'colonia', texto: 'Fundar uma colônia', motivo: 'A colônia nasce em cima de uma fábrica sua, e aqui não há fábrica.', regra: 'G3' });
       if (!this.usos.has('buggy') && [...cs.cartas, ...this.aqui(cn).flatMap(k => this.p[k].cartas)].some(c => this.face(c).plat?.k.includes('buggy'))) for (const par of M.buggy) if (par.includes(cn)) { const d = par.find(x => x !== cn); l.push({ k: 'buggy', para: d, texto: `Levar a Crew de buggy até ${this.nome(d)}` }); }
     }
-    if (this.temPriv('felonious') && !this.emCasa(cn) && !this.usos.has('crime')) l.push({ k: 'crime', texto: `Trazer a Crew de volta a ${this.pil('leo')} (Felonious)` });
+    if (this.temPriv('felonious') && !this.emCasa(cn) && !this.usos.has('crime')) l.push({ k: 'crime', texto: `Trazer a Crew de volta ${this.casas.length > 1 ? 'ao Home Bernal' : 'a LEO'} (Felonious)` });
     return l;
   }
   faz_motor(r) { this.motor = { id: r.id, ab: r.ab, k: r.km }; }
@@ -257,8 +264,8 @@ export class Campanha extends Nucleo {
   faz_ft(r) { const s = this.p[r.de], no = r.no ?? s.no, novo = !this.p[r.para], q = r.iso ? 'iso' : 'ft'; this.ajusta(() => { s[q] -= r.n; }); this.cria(r.para, no); this.ajusta(() => { this.p[r.para][q] = (this.p[r.para][q] || 0) + r.n; }); if (novo) this.zera(r.para); this.limpa(r.de); this.diz(`${tanques(r.n)}${r.iso ? ' de isótopo' : ''}: ${this.pil(r.de)} → ${this.pil(r.para)}.`, { k: 'carga' }); }
   /** A cor do tanque depois de pôr um combustível. Devolve o aviso da mistura, se houve. */
   mistura(cor, f = this.tq) { const velha = f.cor; if (!passos(f.wet, this.secoDe(f)) || velha === cor) { f.cor = cor; return ''; } f.cor = GRAU[Math.min(GRAU.indexOf(velha), GRAU.indexOf(cor))]; return velha === 'terra' ? ' Misturada com terra, a água também vira terra (F4d).' : ` Misturado, o tanque inteiro virou ${CORES_COMB[f.cor]} (F4d).`; }
-  faz_encher(r) { const f = this.tq, s = this.p[r.de], misto = this.mistura(r.iso ? 'iso' : 'agua'); s[r.iso ? 'iso' : 'ft'] -= r.n; if (s !== f) f.wet = abastece(f.wet, r.n).wet; this.limpa(r.de); this.diz(`Abasteceu ${tanques(r.n)}${r.iso ? ' de isótopo' : ''}${r.de === 'leo' ? ` (${aquas(r.n)})` : ''}: Wet Mass ${escreve(f.wet)}, ${plural(this.passosTanque, 'passo', 'passos')} de combustível.${misto}`, { k: 'agua' }); }
-  faz_esvaziar(r) { const f = this.tq, q = r.iso ? 'iso' : 'ft', s = r.para === this.tanque ? f : this.cria(r.para, f.no); if (s !== f) f.wet = alivia(f.wet, r.n); s[q] = (s[q] || 0) + r.n; this.diz(`${tanques(r.n)}${r.iso ? ' de isótopo' : ''} do tanque do foguete → ${this.pil(r.para)}.`, { k: 'agua' }); }
+  faz_encher(r) { const f = this.tq, s = this.p[r.de], misto = this.mistura(r.iso ? 'iso' : 'agua'); const pega = () => { s[r.iso ? 'iso' : 'ft'] -= r.n; }; if (s !== f) { this.ajusta(pega); f.wet = abastece(f.wet, r.n).wet; } else pega(); this.limpa(r.de); this.diz(`Abasteceu ${tanques(r.n)}${r.iso ? ' de isótopo' : ''}${r.de === 'leo' ? ` (${aquas(r.n)})` : ''}: Wet Mass ${escreve(f.wet)}, ${plural(this.passosTanque, 'passo', 'passos')} de combustível.${misto}`, { k: 'agua' }); }
+  faz_esvaziar(r) { const f = this.tq, q = r.iso ? 'iso' : 'ft'; r = { ...r, novo: !this.p[r.para] }; const s = r.para === this.tanque ? f : this.cria(r.para, f.no); const poe = () => { s[q] = (s[q] || 0) + r.n; }; if (s !== f) { f.wet = alivia(f.wet, r.n); this.ajusta(poe); if (r.novo) this.zera(r.para); } else poe(); this.diz(`${tanques(r.n)}${r.iso ? ' de isótopo' : ''} do tanque ${this.tanque === 'foguete' ? 'do foguete' : `da ${this.pil(this.tanque)}`} → ${this.pil(r.para)}.`, { k: 'agua' }); }
   faz_alijar(r) { const f = this.tq; f.wet = gasta(f.wet, this.seco, r.n); this.diz(`Alijou ${plural(r.n, 'passo', 'passos')}: Wet Mass ${escreve(f.wet)}.`, { k: 'agua' }); }
   faz_terra(r) { const f = this.tq, misto = f.cor !== 'terra' && this.passosTanque > 0 && f.cor; f.wet = abastece(f.wet, r.n).wet; f.cor = 'terra'; this.usos.add('terra'); this.diz(`Encheu ${tanques(r.n)} de terra, de graça (G1c). Wet Mass ${escreve(f.wet)}.${misto ? ` ${misto === 'iso' ? 'O isótopo' : 'A água'} do tanque virou terra (F4d).` : ''}`, { k: 'agua' }); }
   faz_fogg(r) { const f = this.tq, w = f.wet, c = f.cartas.find(x => x.id === r.id); this.tira(this.tanque, r.id); this.mao.push(r.id); f.wet = w; f.cor = 'terra'; this.ligaSozinho(); this.diz(`${this.face(c).nome} foi moída e virou combustível de terra (G2c). A carta volta para a mão.`, { k: 'agua' }); }
@@ -311,7 +318,7 @@ export class Campanha extends Nucleo {
   entregas(no, op) { const s = this.M.nos[no].site, custo = 2 * Math.abs(this.M.nos[no].z - 2) + (s.tam >= 6 ? 1 : 0); for (const k of this.aqui(no)) for (const c of this.p[k].cartas) op(this.p[k].ft >= custo, { k: 'entregar', de: k, id: c.id, custo, texto: `Delivery: ${this.face(c).nome} de ${s.nome} a LEO por ${tanques(custo)}` }, `A entrega custa ${tanques(custo)} no mesmo stack (2 por zona até a Terra${s.tam >= 6 ? ', +1 por ser de tamanho 6 ou mais' : ''}), e ele tem ${this.p[k].ft}.`, 'I9'); }
   * op_renda() { this.operou = true; this.p.leo.ft++; this.diz(`Income: +1 Aqua. Você tem ${this.aquas}.`, { k: 'dinheiro' }); }
   * op_pesquisar(r) { this.trava('a próxima carta do baralho'); this.operou = true; for (const id of r.ids) { const b = this.baralhos[this.carta.get(id).tipo]; b.splice(b.indexOf(id), 1); this.mao.push(id); } this.p.leo.ft -= r.custo; if (r.custo) { this.diz(`Research: ${r.ids.map(id => this.carta.get(id).f.nome).join(', ')} por ${aquas(r.custo)}${r.ids.length > 1 ? '. Os suportes que a carta pede vêm junto (I2g)' : ''}.`, { k: 'carta', id: r.id }); return; } const c = this.carta.get(r.id); this.diz(`Research: ${c.f.nome} veio para a mão. Sem rivais no leilão, o lance de 0 vence (I2).`, { k: 'carta', id: r.id }); }
-  * op_vender(r) { this.operou = true; const c = this.carta.get(r.id); if (r.leo) { this.tira(Object.keys(this.p).find(k => this.p[k]?.cartas.some(x => x.id === r.id)), r.id); this.mao.push(r.id); this.feito('venda', 'vender um produto feito no espaço'); } else { this.mao.splice(this.mao.indexOf(r.id), 1); this.devolve(r.id); } this.p.leo.ft += r.v; this.diz(`Free Market: ${r.leo ? c.v.nome : c.f.nome} por ${aquas(r.v)}.${r.leo ? ' A patente volta para a sua mão (I3b).' : ''} Você tem ${this.aquas}.`, { k: 'dinheiro' }); }
+  * op_vender(r) { this.operou = true; const c = this.carta.get(r.id); if (r.leo) { const k = this.ondeEsta(r.id); this.tira(k, r.id); this.limpa(k); this.mao.push(r.id); this.feito('venda', 'vender um produto feito no espaço'); } else { this.mao.splice(this.mao.indexOf(r.id), 1); this.devolve(r.id); } this.p.leo.ft += r.v; this.diz(`Free Market: ${r.leo ? c.v.nome : c.f.nome} por ${aquas(r.v)}.${r.leo ? ' A patente volta para a sua mão (I3b).' : ''} Você tem ${this.aquas}.`, { k: 'dinheiro' }); }
   massaDe(id, peso) { return this.face({ id, lado: 'f', peso }).massa; }
   nomeDe(id, peso) { return this.carta.get(id).f.nome + (peso ? ` (${peso === 'p' ? 'pesado' : 'leve'})` : ''); }
   * op_boost() {

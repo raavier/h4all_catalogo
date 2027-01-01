@@ -5,8 +5,9 @@ import { cadeias, motores } from './cadeia.js';
 import { mesmoMotor } from './campanha.js';
 import { kpi } from './regua-ceo.js';
 import { conselhoM1, emMovimento, levaria } from './guia-m1.js';
+import { conselhoM2, perguntaM2, bernalVoando, planoCasa } from './guia-m2.js';
 
-const NOME = { thruster: 'thruster', robonaut: 'robonaut', refinery: 'refinery', reactor: 'reator', generator: 'gerador', radiator: 'radiador' }, soma = (l, f) => l.reduce((a, x) => a + f(x), 0), une = (...l) => [...new Set(l.flat())];
+const NOME = { thruster: 'thruster', robonaut: 'robonaut', refinery: 'refinery', reactor: 'reator', generator: 'gerador', radiator: 'radiador', gw: 'GW Thruster', freighter: 'Freighter', bernal: 'Bernal', colonist: 'Colonist' }, soma = (l, f) => l.reduce((a, x) => a + f(x), 0), une = (...l) => [...new Set(l.flat())];
 const faceDe = (P, x) => ({ ...P.face(x), id: x.id, tipo: P.carta.get(x.id).tipo });
 /** Os foguetes possíveis com as cartas de `l`, do melhor para o pior pela conta rápida. Cada um: { ids, faces, massa, h }. */
 export function foguetes(P, l, crew = true, n = 5) {
@@ -42,32 +43,34 @@ const RICO = 10;
 /** As viagens de cada foguete imaginado, guardadas: o mesmo foguete não se calcula duas vezes. */
 const LEMBRA = new Map();
 function rotasDe(P, n, voaria) {
-  const k = [...n.xs.map(x => x.id + (x.lado ?? 'f') + (x.peso ?? '')).sort(), P.powersat, P.seasonDe(P.ano) === 'red', P.priv].join(); let l = LEMBRA.get(k); if (l) return l; l = [];
+  const k = [...n.xs.map(x => x.id + (x.lado ?? 'f') + (x.peso ?? '')).sort(), P.powersat, P.seasonDe(P.ano) === 'red', P.priv, P.porto, P.ctx.solarMais].join(); let l = LEMBRA.get(k); if (l) return l; l = [];
   for (const t of [2, 4, 6, 8, 11]) { if (n.massa + t > 32) break; const V = voaria(P, n.faces, t, { maxTurnos: 5 }); for (const no of V.todos()) if (P.M.nos[no].site) l.push({ no, t, ...V.resumo(no) }); }
   if (LEMBRA.size > 400) LEMBRA.clear(); LEMBRA.set(k, l); return l;
 }
 /** O melhor destino de um foguete, com o preço na conta: cada Aqua que falta é mais de meio ano de espera. */
 function missao(P, n, { voaria, valor, nota }) {
-  const vale = new Map(); let m = null; for (const r of rotasDe(P, n, voaria)) { if (!vale.has(r.no)) vale.set(r.no, valor(P, r.no, n.faces)); const x = vale.get(r.no); if (x.v <= 0) continue; const custo = n.sobe + r.t, q = nota(x, r) - custo * .12 - Math.max(0, custo - P.aquas) * .33; if (!m || q > m.q) m = { ...r, ...x, q }; } return m;
+  const vale = new Map(); let m = null; for (const r of rotasDe(P, n, voaria)) { if (!vale.has(r.no)) vale.set(r.no, valor(P, r.no, n.faces)); const x = vale.get(r.no); if (x.v <= 0) continue; const custo = n.sobe * P.dobro + r.t, q = nota(x, r) - custo * .12 - Math.max(0, custo - P.aquas) * .33; if (!m || q > m.q) m = { ...r, ...x, q }; } return m;
 }
 
 export function conselhoCore(P, aj) {
   const { valor, nota } = aj;
-  const o = P.pedido.opcoes, i = f => o.findIndex(typeof f === 'string' ? x => x.k === f : f), diz = (j, t, ...pq) => j >= 0 ? { i: j, t, pq } : null, f = P.p.foguete, k = P.pedido.k, M = P.M, mem = P._guia ??= {}, m1 = !!P.naves, soPreta = id => !!P.carta.get(id).f.soPreta, nome = id => P.carta.get(id).f.nome;
-  if (k === 'perigo' && (P.pedido.epico || P.nave !== 'foguete')) { const j = i('finao'); return j >= 0 ? diz(j, `Pague o FINAO (${P.finao} Aquas)`, P.pedido.epico ? 'Falhar custa um cubo, que é uma fábrica ou o Freighter.' : `Com 1 no dado, você perde ${P.naveNome}.`) : diz(i('rolar'), 'Role o dado', 'Você não tem Aquas para o FINAO.'); }
+  const o = P.pedido.opcoes, i = f => o.findIndex(typeof f === 'string' ? x => x.k === f : f), diz = (j, t, ...pq) => j >= 0 ? { i: j, t, pq } : null, f = P.p.foguete, k = P.pedido.k, M = P.M, mem = P._guia ??= {}, m1 = !!P.moveis, m2 = !!P.filaC, soPreta = id => !!P.carta.get(id).f.soPreta, nome = id => P.carta.get(id).f.nome;
+  const doM2 = m2 && perguntaM2(P, { o, i, diz }); if (doM2) return doM2;
+  if (k === 'perigo' && (P.pedido.epico || P.nave !== 'foguete')) { const j = i('finao'); return j >= 0 ? diz(j, `Pague o FINAO (${P.finao} Aquas)`, P.pedido.epico ? /^erguer/.test(P.pedido.oque) ? 'Falhar custa os suportes e anos de trabalho.' : 'Falhar custa um cubo, que é uma fábrica ou o Freighter.' : `Com 1 no dado, você perde ${P.naveNome}.`) : diz(i('rolar'), 'Role o dado', 'Você não tem Aquas para o FINAO.'); }
   if (k === 'perigo') { const j = i('finao'), carga = f.cartas.length; return j >= 0 && (carga > 1 || P.aquas >= 8) ? diz(j, `Pague o FINAO (${P.finao} Aquas)`, `No dado, 1 em 6 perde o foguete inteiro: ${plural(carga, 'carta', 'cartas')} e anos de viagem.`) : diz(i('rolar'), 'Role o dado', j < 0 ? 'Você não tem Aquas para o FINAO.' : 'Há pouco a perder.'); }
   if (k === 'boost') {
     const quer = mem.boost; if (!quer) return diz(i('desiste'), 'Cancele', 'Sem um plano, lançar só gasta Aquas.');
     const sobra = o.findIndex(x => x.k === 'boost' && x.sim && !quer.some(q => q.id === x.id && q.peso === x.peso)), falta = o.findIndex(x => x.k === 'boost' && !x.sim && quer.some(q => q.id === x.id && q.peso === x.peso));
-    return diz(sobra, 'Tire esta carta', 'Ela não faz parte do plano.') || diz(falta, `Ponha ${o[falta] && P.nomeDe(o[falta].id, o[falta].peso)}`, 'Faz parte do foguete planejado.') || diz(i('pronto'), 'Lance', 'O plano está completo.') || diz(i('desiste'), 'Cancele', 'Falta dinheiro.');
+    return diz(sobra, 'Tire esta carta', 'Ela não faz parte do plano.') || diz(falta, `Ponha ${o[falta] && P.nomeDe(o[falta].id, o[falta].peso)}`, 'Faz parte do plano.') || diz(o.findLastIndex(x => x.k === 'pronto' && (!P.home || x.d === 'leo')), 'Lance', 'O plano está completo.') || diz(i('desiste'), 'Cancele', 'Falta dinheiro.');
   }
   if (k === 'guardar' && mem.guarda) { const j = i(x => x.d === mem.guarda && x.peso !== 'l'); if (j >= 0) return diz(j, o[j].texto, 'É onde está a carga que vai para LEO.'); }
   if (k === 'guardar' && o.every(x => x.d !== 'tanque')) { const j = i(x => x.d.startsWith('posto') && x.peso !== 'l'); if (j >= 0) return diz(j, o[j].texto, 'Um posto guarda a carga sem ocupar o foguete.'); }
   if (k === 'guardar') return diz(i(x => x.d === 'tanque'), 'Guarde no tanque do foguete', 'Ali a água já serve de combustível.') || diz(0, o[0].texto, 'É o stack que já está aqui.');
   if (k === 'alvos') return diz(i(x => x.k === 'alvo' && !x.sim), 'Inclua mais um site', 'O raygun prospecta todos numa só operação: não há por que deixar um de fora.') || diz(i('pronto'), 'Prospecte', 'Todos os sites estão incluídos.');
   if (k === 'tirar') return diz(0, 'Tire esta', 'É uma Claim sem fábrica.');
-  const noCampo = f && f.no !== M.leo, lugar = [...P.mao.map(id => ({ id, lado: 'f', onde: 'mao' })), ...['leo', ...(noCampo ? [] : ['foguete'])].flatMap(k => (P.p[k]?.cartas ?? []).map(c => ({ ...c, onde: k })))].filter(x => x.id !== P.crew.id && !soPreta(x.id));
-  if (k === 'perder') { const usa = new Set((mem.nave?.xs ?? foguetesParciais()).map(x => x.id ?? x)), l = o.map((x, j) => ({ j, q: x.id ? (usa.has(x.id) ? 9 - perto(P, lugar.filter(y => y.id !== x.id)) * .1 : 0) + P.carta.get(x.id).f.massa * .01 : x.d === 'foguete' ? 5 : 0 })).sort((a, b) => a.q - b.q)[0]; return diz(l.j, o[l.j].texto, 'É a que menos faz falta ao seu plano.'); }
+  const noCampo = f && f.no !== P.porto, lugar0 = [...P.mao.map(id => ({ id, lado: 'f', onde: 'mao' })), ...['leo', ...(noCampo ? [] : ['foguete'])].flatMap(k => (P.p[k]?.cartas ?? []).map(c => ({ ...c, onde: k })))].filter(x => x.id !== P.crew.id && !soPreta(x.id) && !(m2 && P.ehColono(x.id))), daCasa = mem.casa?.usa ?? new Set(), lugar = lugar0.filter(x => !daCasa.has(x.id) && !(m2 && P.ehBernal(x.id)));
+  if (k === 'perder') { const usa = new Set([...daCasa, ...(mem.nave?.xs ?? foguetesParciais()).map(x => x.id ?? x)]), l = o.map((x, j) => ({ j, q: x.id ? (usa.has(x.id) ? 9 - perto(P, lugar.filter(y => y.id !== x.id)) * .1 : 0) + P.carta.get(x.id).f.massa * .01 : x.d === 'foguete' ? 5 : 0 })).sort((a, b) => a.q - b.q)[0]; return diz(l.j, o[l.j].texto, 'É a que menos faz falta ao seu plano.'); }
+  if (k === 'mover' && P.nave.startsWith('bernal')) return bernalVoando(P, { o, i, diz }, mem);
   if (k === 'mover' && P.nave !== 'foguete') return emMovimento(P, { o, i, diz }, mem);
   if (k === 'mover') {
     const g = mem.rota?.[0]; if (g && !P.mov.e.semMotor) { const j = i(x => x.k === 'passo' && x.rota === g.rota && x.para === g.no); if (j >= 0) { mem.rota = mem.rota.slice(1); return diz(j, `Siga para ${P.nome(g.no)}`, 'É o caminho do plano.'); } mem.rota = null; } else if (mem.rota) { mem.rota = null; const j = i('parar'); if (j >= 0) return diz(j, 'Pare aqui', 'O plano deste ano termina aqui. No ano que vem os burns voltam.'); }
@@ -77,18 +80,18 @@ export function conselhoCore(P, aj) {
   const fim = (...pq) => diz(i('fim'), 'Encerre o ano', ...pq), gl = i('gloria'), resta = P.cen.max - P.ano; if (gl >= 0) return diz(gl, o[gl].texto, 'Pegar é ação livre: 1 VP já, e mais se a Crew voltar a LEO.');
   const ind = o.map((x, j) => [x, j]).filter(([x]) => x.k === 'industrializar').sort((a, b) => a[0].sup.length - b[0].sup.length)[0]; if (ind) return diz(ind[1], ind[0].texto, `A fábrica é o que mais vale: 1 VP mais o preço da letra, ${P.preco(M.nos[ind[0].no].site.tipo) === 10 ? 8 : P.preco(M.nos[ind[0].no].site.tipo) - 1}. As cartas voltam para a mão.`);
   const col = i('colonia'); if (col >= 0) return diz(col, o[col].texto, 'A colônia vale VP, e a Crew reaparece em LEO, pronta para outra viagem.');
-  const doM1 = m1 && conselhoM1(P, { o, i, diz }, mem); if (doM1) return doM1; if (m1 && f && P.nave !== 'foguete' && !P.moveu) { const j = i(x => x.k === 'nave' && x.nave === 'foguete'); if (j >= 0) return diz(j, 'Escolha o Foguete', 'É a vez dele.'); }
+  const doM1 = m1 && conselhoM1(P, { o, i, diz }, mem); if (doM1) return doM1; const livreM2 = m2 && conselhoM2(P, { o, i, diz }); if (livreM2) return livreM2; if (P.naves && f && f.no !== P.porto && P.nave !== 'foguete' && !P.moveu) { const j = i(x => x.k === 'nave' && x.nave === 'foguete'); if (j >= 0) return diz(j, 'Escolha o Foguete', 'É a vez dele.'); }
   // A próxima reunião que os VP de hoje não pagam. Perto dela, esperar o dinheiro do FINAO custa mais que o risco de 1 em 6.
   const vp = P.placar().total, prazo = P.cen.ceo ? [12, 24, 36, 48].find((a, j) => a >= P.ano && vp < kpi(j, P.fatalidades)) ?? 99 : 99, pressa = prazo - P.ano <= 12;
-  const campo = f && f.no !== M.leo, pr = o.map((x, j) => [x, j]).filter(([x]) => x.k === 'prospectar'); if (pr.length) { const m = pr.map(([x, j]) => [x.raio ? 1 - x.alvos.reduce((a, n) => a * (1 - P.chance(n, x.no, true).p), 1) : P.chance(x.no, x.no).p, j, x]).sort((a, b) => b[0] - a[0])[0], util = m[2].raio ? m[2].alvos : [m[2].no]; if (m[0] >= .15 && (mem.alvo == null || util.includes(mem.alvo) || m[0] > .6 || !f)) return diz(m[1], o[m[1]].texto, `Chance de sucesso: ${Math.round(m[0] * 100)}%. Sem Claim não há fábrica.`); }
+  const campo = f && f.no !== P.porto, pr = o.map((x, j) => [x, j]).filter(([x]) => x.k === 'prospectar'); if (pr.length) { const m = pr.map(([x, j]) => [x.raio ? 1 - x.alvos.reduce((a, n) => a * (1 - P.chance(n, x.no, true).p), 1) : P.chance(x.no, x.no).p, j, x]).sort((a, b) => b[0] - a[0])[0], util = m[2].raio ? m[2].alvos : [m[2].no]; if (m[0] >= .15 && (mem.alvo == null || util.includes(mem.alvo) || m[0] > .6 || !f)) return diz(m[1], o[m[1]].texto, `Chance de sucesso: ${Math.round(m[0] * 100)}%. Sem Claim não há fábrica.`); }
   const liga1 = p => { const q = p.passos[0], j = i(x => x.k === 'motor' && mesmoMotor({ ...x, k: x.km }, q.m)); if (!mesmoMotor(P.motor, q.m) && j >= 0) return diz(j, `Ligue ${q.m.nome}${q.m.nomes?.length ? ` com ${q.m.nomes.join(', ')}` : ''}${q.m.ab ? ' e afterburn' : ''}`, 'É o motor deste trecho do plano.'); mem.rota = p.passos.filter(x => x.turno === 1).slice(1); return diz(i(x => x.k === 'passo' && x.rota === q.rota && x.para === q.no), `Voe rumo a ${P.nome(mem.alvo)}`, `Chega em ${plural(p.turnos, 'ano', 'anos')}, contando este.`); };
   if (campo) {
     const faces = f.cartas.map(c => faceDe(P, c)), tem = t => faces.some(x => x.tipo === t), agua = i('refino') >= 0 && o[i('refino')].no === f.no ? i('refino') : i(x => x.k === 'isru' && x.no === f.no), crew = faces.some(x => x.humano);
     if (P.claims.has(f.no) && !P.fabricas.has(f.no) && P.operou && tem('robonaut') && tem('refinery') && !P.semIndustria(f.no)) return fim('No ano que vem você constrói a fábrica: prospectar e industrializar são duas operações.');
     const inteira = tem('robonaut') && tem('refinery'); let r = null, alvo = null, pq = [], V = null;
     if (!P.moveu && P.motores().some(m => !m.motivo) && (inteira || crew)) {
-      V = viagens(M, P.motores(), P.ligavel, P.ctx, P.regras, { maxTurnos: 8 }); const bons = V.todos().filter(n => n !== f.no && M.nos[n].site).map(n => { const x = valor(P, n, faces), y = V.resumo(n); return { n, x, y, q: nota(x, y) }; }).filter(a => a.x.v > .5 && a.q > -2 && a.y.turnos < resta).sort((a, b) => b.q - a.q); const leo = crew && P.gloriaNaCrew !== undefined && V.resumo(M.leo);
-      if (leo && leo.turnos <= resta) { alvo = M.leo; r = leo; pq = [`Em LEO a glória passa a valer ${P.dados.rfg.glorias[P.gloriaNaCrew]} VP.`]; } else if (bons.length) { alvo = bons[0].n; r = bons[0].y; pq = bons[0].x.pq; }
+      V = viagens(M, P.motores(), P.ligavel, P.ctx, P.regras, { maxTurnos: 8 }); const bons = V.todos().filter(n => n !== f.no && M.nos[n].site).map(n => { const x = valor(P, n, faces), y = V.resumo(n); return { n, x, y, q: nota(x, y) }; }).filter(a => a.x.v > .5 && a.q > -2 && a.y.turnos < resta).sort((a, b) => b.q - a.q); const leo = crew && P.gloriaNaCrew !== undefined && V.resumo(P.porto);
+      if (leo && leo.turnos <= resta) { alvo = P.porto; r = leo; pq = [`${P.home ? 'Em casa' : 'Em LEO'} a glória passa a valer ${P.dados.rfg.glorias[P.gloriaNaCrew]} VP.`]; } else if (bons.length) { alvo = bons[0].n; r = bons[0].y; pq = bons[0].x.pq; }
       if (r) { mem.alvo = alvo; if (agua >= 0 && f.wet < 12 * U && o[agua].n >= 3) return diz(agua, o[agua].texto, 'A operação do ano está livre: abasteça antes de sair.'); const a = liga1(V.para(alvo)); if (a) { a.pq.push(...pq); return a; } }
     }
     if (!P.moveu && agua >= 0 && inteira && f.wet < 20 * U) return diz(agua, o[agua].texto, 'Falta combustível para o próximo trecho.');
@@ -97,6 +100,8 @@ export function conselhoCore(P, aj) {
       if (crew && f.cartas.length === 1) { const j = i(x => x.k === 'carta' && x.id === P.crew.id && x.para.startsWith('posto')); if (j >= 0 && mem.preso !== f.no) { mem.preso = f.no; return diz(j, o[j].texto, 'A Crew espera aqui, e o nome Foguete fica livre para a próxima missão.'); } }
     }
   }
+  // ---- a casa: uma Bernal perto da Terra. Medido em 24 partidas: ela antes do primeiro foguete rende mais que depois dele.
+  if (m2 && !P.home) { const c = planoCasa(P, { o, i, diz }, mem, lugar0); mem.casa = c; if (c?.a) return c.a; if (c?.junta && !P.operou) { const d = dinheiro(true); if (d) { d.pq.push(`Plano: ancorar ${c.nome}. Você precisa de ${c.total} Aquas e tem ${P.aquas}.`); return d; } } }
   // ---- em LEO ou sem foguete: montar o próximo
   const crewAqui = ['leo', campo ? '' : 'foguete'].includes(P.crewEm());
   const chave = [lugar.map(x => x.id + (x.onde === 'mao') + (x.peso ?? '')).sort().join(), P.powersat, P.fabricas.size, P.claims.size, P.busted.size, crewAqui, prazo].join('|'); if (mem.chave !== chave) {
@@ -104,11 +109,12 @@ export function conselhoCore(P, aj) {
   }
   const nv = mem.nave, acao = a => a && { ...a, pq: a.pq.filter(Boolean) };
   if (nv && nv.m.turnos + 2 <= resta && nv.m.q > -3) {
-    const m = nv.m, sobe = nv.xs.filter(x => x.onde === 'mao'), custo = soma(sobe, x => P.face(x).massa), ja = f && !campo ? Math.round((f.wet - P.seco) / U) : 0, total = custo + Math.max(0, m.t - ja) + (pressa ? 0 : P.finao * Math.min(1, m.perigos)), plano = `Plano: ${P.nome(m.no)}, com ${plural(m.t, 'tanque', 'tanques')}, em ${plural(m.turnos, 'ano', 'anos')}. ${m.pq.join('; ')}.`;
+    const m = nv.m, sobe = nv.xs.filter(x => x.onde === 'mao'), custo = soma(sobe, x => P.face(x).massa) * P.dobro, ja = f && !campo ? Math.round((f.wet - P.seco) / U) : 0, total = custo + Math.max(0, m.t - ja) + (pressa ? 0 : P.finao * Math.min(1, m.perigos)), plano = `Plano: ${P.nome(m.no)}, com ${plural(m.t, 'tanque', 'tanques')}, em ${plural(m.turnos, 'ano', 'anos')}. ${m.pq.join('; ')}.`;
     const resumo = `O foguete: ${nv.faces.map(x => x.nome).join(', ')}. Massa ${nv.massa}.`; mem.alvo = m.no;
-    if (sobe.length && P.aquas >= total - 2 && !P.operou) { mem.boost = sobe.map(x => ({ id: x.id, peso: x.peso })); return diz(i('boost'), `Lance ${sobe.map(x => P.nomeDe(x.id, x.peso)).join(', ')}`, plano, resumo, `O lançamento custa ${plural(custo, 'Aqua', 'Aquas')}, a massa das cartas.`); }
+    if (sobe.length && P.aquas >= total - 2 && !P.operou) { mem.boost = sobe.map(x => ({ id: x.id, peso: x.peso })); return diz(i('boost'), `Lance ${sobe.map(x => P.nomeDe(x.id, x.peso)).join(', ')}`, plano, resumo, `O lançamento custa ${plural(custo, 'Aqua', 'Aquas')}, ${P.dobro > 1 ? 'o dobro da massa das cartas, porque elas vão direto para a casa' : 'a massa das cartas'}.`); }
     const falta = total - P.aquas, pronto = P.aquas + ja >= m.t && (falta <= 0 || falta >= 2); // por 1 Aqua vale esperar; por mais, o risco de 1 em 6 sai mais barato que os anos
     if (!sobe.length && !campo && pronto) {
+      if (P.naves && f && P.nave !== 'foguete' && !P.moveu) { const j = i(x => x.k === 'nave' && x.nave === 'foguete'); if (j >= 0) return diz(j, 'Escolha o Foguete', 'É a vez dele.'); }
       const dentro = new Set(nv.faces.map(x => x.id)), fora = P.p.leo.cartas.find(c => dentro.has(c.id)); if (fora) return diz(i(x => x.k === 'carta' && x.id === fora.id && x.para === 'foguete'), `Passe ${P.face(fora).nome} para o Foguete`, plano);
       const peso = f.cartas.find(c => !dentro.has(c.id)); if (peso) return diz(i(x => x.k === 'carta' && x.id === peso.id && x.para === 'leo'), `Deixe ${P.face(peso).nome} em LEO`, 'Peso sem uso custa combustível.');
       const mais = Math.min(m.t - ja, P.aquas), j = mais > 0 ? i(x => x.k === 'encher' && x.de === 'leo' && x.n === mais) : -1; if (j >= 0) return diz(j, `Abasteça ${plural(mais, 'tanque', 'tanques')}`, plano);
@@ -126,8 +132,8 @@ export function conselhoCore(P, aj) {
   }
   /** Mão cheia sem foguete completo: pôr em LEO o que presta, para poder pesquisar de novo. */
   function espaco() {
-    if (P.operou || P.mao.length < 4 || P.priv === 'skunkworks') return null; const fica = new Set(nv ? nv.xs.map(x => x.id) : foguetesParciais()); const boas = P.mao.filter(id => fica.has(id)), rico = P.aquas >= RICO; if (boas.length < P.mao.length && !(rico && boas.length >= 2)) return null;
-    const l = boas.map(id => { const peso = P.formas(id)[0] && (P.massaDe(id, 'p') <= 2 ? 'p' : 'l'); return { id, peso, m: P.massaDe(id, peso) }; }).sort((a, b) => a.m - b.m), vai = []; let resta = P.aquas - 2; for (const x of l) if (x.m <= resta) { resta -= x.m; vai.push(x); } if (!vai.length) return null;
+    if (P.operou || P.mao.length < 4 || P.temPriv('skunkworks')) return null; const fica = new Set([...daCasa, ...(nv ? nv.xs.map(x => x.id) : foguetesParciais())]); const boas = P.mao.filter(id => fica.has(id)), rico = P.aquas >= RICO; if (boas.length < P.mao.length && !(rico && boas.length >= 2)) return null;
+    const l = boas.map(id => { const peso = P.formas(id)[0] && (P.massaDe(id, 'p') <= 2 ? 'p' : 'l'); return { id, peso, m: P.massaDe(id, peso) * P.dobro }; }).sort((a, b) => a.m - b.m), vai = []; let resta = P.aquas - 2; for (const x of l) if (x.m <= resta) { resta -= x.m; vai.push(x); } if (!vai.length) return null;
     mem.boost = vai.map(({ id, peso }) => ({ id, peso })); return diz(i('boost'), `Lance ${vai.map(x => P.nomeDe(x.id, x.peso)).join(', ')}`, boas.length < P.mao.length ? 'Você tem dinheiro, e o que falta é carta. Lançar abre lugar na mão de uma vez; vender abre um lugar por ano.' : 'Com 4 cartas na mão você não pode pesquisar, e estas fazem parte do foguete.', 'Em LEO elas não contam na mão. O risco é a explosão em LEO, que leva a carta mais pesada.');
   }
   /** A fábrica como fonte de dinheiro: produzir, encher, entregar e vender em LEO. */
@@ -140,9 +146,9 @@ export function conselhoCore(P, aj) {
     } return null;
   }
   /** Ganhar dinheiro: vender o que o plano não usa, pesquisar para vender, ou Income. */
-  function dinheiro() {
-    if (P.operou) return null; const rico = P.aquas >= RICO && !nv; const usa = new Set((nv?.xs ?? foguetesParciais()).map(x => x.id ?? x)), preta = o.map((x, j) => [x, j]).filter(([x]) => x.k === 'vender' && x.leo && !usa.has(x.id)).sort((a, b) => b[0].v - a[0].v)[0]; if (preta) return diz(preta[1], preta[0].texto, 'Produto do espaço vale muito mais que uma patente.');
-    const cheia = P.mao.length >= 4 && P.priv !== 'skunkworks', sobra = (rico && !cheia ? [] : P.mao).filter(id => !(m1 && P.fabricas.size && P.ehFrete(id))).filter(id => !usa.has(id) || (cheia && !nv)).map(id => ({ id, v: perto(P, lugar.filter(x => x.id !== id)) })).sort((a, b) => b.v - a.v)[0]; if (sobra) { const j = i(x => x.k === 'vender' && x.id === sobra.id); if (j >= 0) return diz(j, o[j].texto, nv ? 'O plano não usa esta carta.' : `É a que menos faz falta: ${NOME[P.carta.get(sobra.id).tipo]} a mais.`, 'Vender rende 3; o Income, só 1.'); }
+  function dinheiro(casa) {
+    const nv = casa ? null : mem.nave, usa = new Set([...(mem.casa?.usa ?? []), ...(nv?.xs ?? foguetesParciais()).map(x => x.id ?? x)]), rico = P.aquas >= RICO && !nv && !casa; if (P.operou) return null; const preta = o.map((x, j) => [x, j]).filter(([x]) => x.k === 'vender' && x.leo && !usa.has(x.id)).sort((a, b) => b[0].v - a[0].v)[0]; if (preta) return diz(preta[1], preta[0].texto, 'Produto do espaço vale muito mais que uma patente.');
+    const cheia = P.mao.length >= 4 && !P.temPriv('skunkworks'), sobra = (rico && !cheia ? [] : P.mao).filter(id => !(m1 && P.fabricas.size && P.ehFrete(id)) && !(m2 && P.ehBernal(id) && !P.home && P.carta.get(id).f.hab !== 'geo')).filter(id => !usa.has(id) || (cheia && !nv && !mem.casa?.usa?.has(id))).map(id => ({ id, v: perto(P, lugar.filter(x => x.id !== id)) })).sort((a, b) => b.v - a.v)[0]; if (sobra) { const j = i(x => x.k === 'vender' && x.id === sobra.id); if (j >= 0) return diz(j, o[j].texto, nv ? 'O plano não usa esta carta.' : `É a que menos faz falta: ${NOME[P.carta.get(sobra.id).tipo]} a mais.`, 'Vender rende 3; o Income, só 1.'); }
     const falta = nv ? [] : trio(P, lugar).falta, l = o.map((x, j) => ({ x, j, v: x.ids?.length * 3 - x.custo + (falta.includes(x.tipo) ? 4 : 0) })).filter(({ x }) => x.k === 'pesquisar' && !soPreta(x.id)).sort((a, b) => b.v - a.v)[0]; if (l && falta.includes(l.x.tipo)) return diz(l.j, `Pesquise ${nome(l.x.id)}`, `Falta ${{ thruster: 'um thruster', robonaut: 'um robonaut', refinery: 'uma refinery', reactor: 'um reator', generator: 'um gerador', radiator: 'um radiador' }[l.x.tipo]} que sirva. Esta não é a ideal, mas a próxima do baralho pode ser, e esta se vende por 3.`); if (l && resta > 6) return diz(l.j, `Pesquise ${nome(l.x.id)}`, `Custa ${plural(l.x.custo, 'Aqua', 'Aquas')} e traz ${plural(l.x.ids.length, 'carta', 'cartas')}, que se vendem por 3 cada, uma por ano: rende mais que o Income.`);
     return diz(i('renda'), 'Income: receba 1 Aqua', 'Sem carta para vender, é o que resta.');
   }

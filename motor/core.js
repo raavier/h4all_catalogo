@@ -78,7 +78,7 @@ export class Core extends Campanha {
   }
   perdeTodas(k, serve, total) { const s = this.p[k], l = s ? s.cartas.filter(serve) : []; return l.map(c => this.perde(k, c, total)); }
   /** H7: com 1 no dado, tudo sai; radiador pesado sobrevive do lado leve. */
-  desmancha(k) { const s = this.p[k]; for (const c of [...s.cartas]) this.perde(k, c); if (this.p[k]) { this.p[k].ft = 0; this.zera(k); this.ligaSozinho(); } }
+  desmancha(k) { const s = this.p[k]; for (const c of [...s.cartas]) this.perde(k, c); if (this.p[k]) { this.p[k].ft = 0; if (this.p[k].iso) this.p[k].iso = 0; this.zera(k); this.limpa(k); this.ligaSozinho(); } }
   /** O motor ligado ainda funciona? Se não, o foguete só desliza (H2a). */
   confereMotor() {
     if (!this.mov || !this.naveP || this.mov.e.semMotor || this.mov.n.frete) return; const m = this.mov.n.m; if (this.motores().some(x => mesmoMotor(x, m) && !x.motivo)) return; this.mov.e = { ...this.mov.e, burns: 0, semMotor: true }; this.diz(`${m.nome} parou de funcionar: o foguete só desliza até parar (H2a).`, { k: 'dano' });
@@ -105,12 +105,13 @@ export class Core extends Campanha {
   gatilho(ks, oque) { const d = this.d6('um dado de Glitch'), l = ks.flatMap(k => this.perdeTodas(k, c => this.face(c).rad === d)); this.diz(`Glitch, por causa de ${oque}: saiu ${d}. ${l.length ? `Cai quem tem Rad-Hard ${d}: ${lista(l)}.` : `Ninguém aqui tem Rad-Hard ${d}: nada se perdeu.`}`, { k: l.length ? 'dano' : 'perigo', dado: d }); this.ligaSozinho(); }
   humanoEm(no) { return this.emCasa(no) || this.colonias.has(no) || this.p[this.crewEm()]?.no === no; }
   antes() { for (const k of this.fora) { const s = this.p[k]; if (s?.glitch && (this.humanoEm(s.no) || this.temPriv('scrum'))) { delete s.glitch; this.diz(`Glitch consertado em ${this.nome(s.no)}: ${this.temPriv('scrum') && !this.humanoEm(s.no) ? 'o Scrum Troubleshooters conserta à distância' : 'há gente junto'} (G7).`, { k: 'bonus' }); } } }
-  faz_carta(r) { const g = [r.de, r.para].filter(k => this.p[k]?.glitch), no = this.p[r.de].no; if (g.length) { this.gatilho([r.de, r.para].filter(k => k !== 'leo' && this.p[k]), 'mexer na carga'); if (this.p[r.de]?.no !== no || !this.p[r.de].cartas.some(c => c.id === r.id)) return; } super.faz_carta(r); if (g.length && r.para !== 'leo') this.p[r.para].glitch = true; }
+  /** O Glitch derrubou a nave que ia receber a carta? */
+  semDestino() { return false; }
+  faz_carta(r) { const g = [r.de, r.para].filter(k => this.p[k]?.glitch), no = this.p[r.de].no; if (g.length) { this.gatilho([r.de, r.para].filter(k => k !== 'leo' && this.p[k]), 'mexer na carga'); if (this.p[r.de]?.no !== no || !this.p[r.de].cartas.some(c => c.id === r.id) || this.semDestino(r)) return; } super.faz_carta(r); if (g.length && r.para !== 'leo') this.p[r.para].glitch = true; }
   /** Numa operação com stack em Glitch, o dado vem antes; se faltar carta depois, a operação se perde. */
   glitchOp(r, ks) {
     const g = [...new Set(ks)].filter(k => this.p[k]?.glitch); if (!g.length) return r; this.gatilho(g, 'esta operação'); const o = this.operacoes([]).find(o => ['k', 'no', 'id', 'robo', 'ref', 'de'].every(c => o[c] === r[c]) && String(o.sup) === String(r.sup)); if (!o) { this.operou = true; this.diz('Sem a carta perdida, a operação não se completa, e o ano dela se vai.', { k: 'dano' }); } return o;
   }
-  ondeEsta(id) { return Object.keys(this.p).find(k => this.p[k]?.cartas.some(c => c.id === id)); }
   * op_isru(r) { const m = this.platsEm(r.no)[0]; if (!(r = this.glitchOp(r, [m.k]))) return; const n = this.platsEm(r.no)[0]; yield* super.op_isru(r); if (this.p[n.k]) this.usouPlat(n.k, n.c.id); }
   * op_prospectar(r) { const k = this.ondeEsta(r.id); if (!(r = this.glitchOp(r, [k]))) return; const ja = this.operou; yield* super.op_prospectar(r); if (!ja && this.operou && this.p[k]) this.usouPlat(k, r.id); }
   * op_entregar(r) { if (!(r = this.glitchOp(r, [r.de]))) return; yield* super.op_entregar(r); }
@@ -121,8 +122,8 @@ export class Core extends Campanha {
     const l = []; for (const no of this.claims) if (!this.fabricas.has(no) && this.cubos < 7) for (const x of this.montagens(no)) l.push({ k: 'industrializar', no, ...x, texto: `Industrialize em ${this.nome(no)}: ${x.texto}` }); return l;
   }
   /** Cada conjunto de robonaut, refinery e suportes que há em `no`. */
-  montagens(no) {
-    const l = [], ks = this.aqui(no), cs = t => ks.flatMap(k => this.p[k].cartas.filter(c => this.carta.get(c.id).tipo === t).map(c => ({ c, k }))), cad = x => { const e = this.emStack(x.k); return cadeias(e, x.c.id, this.ctxDe(x.k, { semFrio: true, veta: y => y.f.semIndustria })).map(y => y.sup); };
+  montagens(no, frio = false) {
+    const l = [], ks = this.aqui(no), cs = t => ks.flatMap(k => this.p[k].cartas.filter(c => this.carta.get(c.id).tipo === t).map(c => ({ c, k }))), cad = x => { const e = this.emStack(x.k); return cadeias(e, x.c.id, this.ctxDe(x.k, { semFrio: !frio, veta: y => y.f.semIndustria })).filter(y => !frio || y.ok).map(y => frio ? [...y.sup, ...y.radiadores] : y.sup); };
       for (const f of cs('refinery')) { const sf = cad(f), semRobo = this.face(f.c).hab === 'arcology' && this.M.nos[no].z <= 2; for (const rb of semRobo ? [null] : cs('robonaut')) {
         let us = (rb ? cad(rb) : [[]]).flatMap(a => sf.map(b => [...new Set([...a, ...b])].sort())); us = us.filter((a, i) => !us.some((b, j) => j !== i && b.every(x => a.includes(x)) && (b.length < a.length || j < i))).sort((a, b) => a.length - b.length).slice(0, 4);
         for (const sup of us) l.push({ robo: rb?.c.id ?? null, ref: f.c.id, sup, texto: [rb?.c.id, f.c.id, ...sup].filter(Boolean).map(id => this.face(this.p[this.ondeEsta(id)].cartas.find(c => c.id === id)).nome).join(' + ') });
@@ -152,7 +153,7 @@ export class Core extends Campanha {
   * viraAno() {
     const casa = this.casaDe(this.ano), antes = this.season, nova = this.seasonDe(this.ano + 1);
     if (casa === 12 && this.conselho()) return true;
-    if (antes !== nova) { this.diz(`Começa a season ${SEASON[nova]}.`, { k: 'sol' }); if (this.anarquia && nova !== 'blue') { this.anarquia = false; this.diz('A anarquia acabou: o privilégio da sua Crew voltou a valer.', { k: 'sol' }); } if (antes === 'yellow') this.kreutz(); }
+    if (antes !== nova) { this.diz(`Começa a season ${SEASON[nova]}.`, { k: 'sol' }); if (this.anarquia && nova !== 'blue') { this.anarquia = false; this.diz(this.priv ? 'A anarquia acabou: o privilégio da sua Crew voltou a valer.' : 'A anarquia acabou. O privilégio da sua Crew continua trancado, até você ancorar um Home Bernal.', { k: 'sol' }); } if (antes === 'yellow') this.kreutz(); }
     if (this.dados.core.sol.evento.includes(casa)) yield* this.evento(nova); return false;
   }
   conselho() {

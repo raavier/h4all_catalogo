@@ -5,15 +5,16 @@ import { escreve, passos as conta, U } from '../motor/regua.js';
 const sinal = n => n > 0 ? `+${num(n)}` : n < 0 ? `−${num(-n)}` : '+0', passosTxt = n => plural(n, 'passo', 'passos');
 import * as K from './core.js';
 import * as M1 from './modulo1.js';
+import * as M2 from './modulo2.js';
 const core = P => P.config.jogo === 'core';
 export const ajuda = (P, t) => (core(P) ? K.AJUDA : AJUDA).find(x => x[0] === t)[1];
-export const PLAT = { missil: 'míssil', raio: 'raygun', buggy: 'buggy' }, TIPO = { thruster: 'Thruster', robonaut: 'Robonaut', refinery: 'Refinery', reactor: 'Reator', generator: 'Gerador', radiator: 'Radiador', crew: 'Crew', gw: 'GW Thruster', freighter: 'Freighter' };
+export const PLAT = { missil: 'míssil', raio: 'raygun', buggy: 'buggy' }, TIPO = { thruster: 'Thruster', robonaut: 'Robonaut', refinery: 'Refinery', reactor: 'Reator', generator: 'Gerador', radiator: 'Radiador', crew: 'Crew', gw: 'GW Thruster', freighter: 'Freighter', ...M2.TIPO };
 export const LETRAS = { C: 'carbonáceo', S: 'rochoso', M: 'metálico', V: 'basáltico', D: 'gelo e poeira escura', H: 'hidrogênio e hélio' };
 
 export function oque(P, no, net = P.mov?.n.net ?? P.ligadoNave()?.net ?? 0) {
   const M = P.M, n = M.nos[no], p = n.perigo ? ` ${n.perigo === 'aerobrake' ? 'O paraquedas' : 'A caveira'} é um perigo: role 1 dado, e com 1 o foguete se perde; ou pague ${P.finao} Aquas de FINAO (H7).` : '';
   if (n.site) return `Um **Site**: lugar de pouso. Para pousar ou decolar, o net thrust tem de ser **maior** que o tamanho, ${n.site.tam} (H6a). Pousar encerra o movimento.`;
-  if (n.rotulo === 'LEO') return '**LEO**, a órbita baixa da Terra. Aqui chegam as cartas do Boost, e aqui ficam as suas Aquas.';
+  if (n.rotulo === 'LEO') return '**LEO**, a órbita baixa da Terra. Aqui chegam as cartas do Boost, e aqui ficam as suas Aquas' + (P.home ? ', até você ancorar a casa: agora elas estão no Home Bernal.' : '.');
   if (n.rotulo === 'saida') return 'A saída para fora do mapa. Neste jogo, ela não é usada.';
   if (n.flyby === 'thrust') return 'O **Solar Oberth**: passar raspando no Sol. Custa 1 burn e tem perigo, mas dá bonus burns iguais ao thrust da carta, uma vez por turno (H8).' + p;
   if (n.flyby) return `Um **Flyby**: a gravidade empurra a nave. Entrar dá +${n.flyby} bonus ${n.flyby === 1 ? 'burn' : 'burns'}, que não gastam combustível e valem só neste turno (H8).` + p;
@@ -61,20 +62,20 @@ export function porqueNao(P, no) {
 const areaSites = P => P.M.nos.filter(n => n.site && n.z <= P.cen.zonaMax);
 /** O que os números de uma carta querem dizer, nesta partida. */
 export function lado(P, c, l) {
-  const f = c[l], x = [`**Massa ${f.massa}.** ${c.tipo === 'crew' ? 'Ela já começa em LEO: nunca é preciso lançar.' : l === 'f' && !f.soPreta ? `Lançar custa ${f.massa === 0 ? 'nada' : plural(f.massa, 'Aqua', 'Aquas')}.` : 'Nasce no espaço: não se lança da Terra.'}`];
+  const f = c[l], x = [`**Massa ${f.massa}.** ${c.tipo === 'crew' ? 'Ela já começa em LEO: nunca é preciso lançar.' : c.tipo === 'colonist' && !c.robo ? 'Chega por exomigração: nunca é lançado.' : l === 'f' && !f.soPreta ? `Lançar custa ${f.massa === 0 ? 'nada' : plural(f.massa, 'Aqua', 'Aquas')}.` : 'Nasce no espaço: não se lança da Terra.'}`];
   if (f.tri) { const t = f.tri; x.push(`**Thrust ${t.t}, consumo ${num(t.c[0] / t.c[1])}.** ${t.t} burns por ano antes dos ajustes; cada burn gasta ${t.c[0] ? passosTxt(t.c[0] / t.c[1]) : 'nada'}${t.c[0] ? ` de ${t.cor === 'iso' ? 'isótopo' : t.cor === 'terra' ? 'combustível de terra ou água' : 'água'}` : ''}.${t.solar ? ' É solar: ganha força perto do Sol e perde longe.' : ''}${t.push ? ' Tem push: +1 com Powersat.' : ''}${t.ab ? ` Afterburn: +${t.mais || 1} de thrust por ${passosTxt(t.ab)}.` : ''}`); }
   if (f.plat) { const n = areaSites(P).filter(s => f.plat.isru <= s.site.agua).length, k = f.plat.k; x.push(`**Plataforma ${k.map(y => PLAT[y]).join(' e ')}, ISRU ${f.plat.isru}.** Prospecta onde há ${plural(f.plat.isru, 'gota', 'gotas')} ou mais: ${n} dos ${areaSites(P).length} sites da área.${k.includes('raio') ? ' O raygun alcança sites vizinhos, sem pousar, se não tiverem atmosfera.' : ''}${k.includes('buggy') ? ' O buggy rola de novo se falhar.' : ''}${n / areaSites(P).length < .35 ? ' É pouco: pense duas vezes antes de contar com ela.' : ''}`); }
   if (f.pac) x.push('**Air-eater.** Num aerobrake, com o motor ligado, suga combustível do ar: 5 tanques menos o consumo.');
-  const h = f.hab && P.dados.rfg.hab[f.hab]; if (h) x.push(`**${h[0]}.** ${core(P) && h[3] ? h[3] : h[1]}${h[2] === false && !core(P) ? ' Jogando sozinho, não muda nada.' : ''}`); if (core(P)) x.push(...K.lado(f)); if (c.cupula) x.push(...M1.lado(c, l)); return x;
+  const h = f.hab && P.dados.rfg.hab[f.hab]; if (h) x.push(`**${h[0]}.** ${core(P) && h[3] ? h[3] : h[1]}${h[2] === false && !core(P) ? ' Jogando sozinho, não muda nada.' : ''}`); if (core(P)) x.push(...K.lado(f)); if (M2.TIPO[c.tipo]) x.push(...M2.lado(P, c, l)); else if (c.cupula) x.push(...M1.lado(c, l)); return x;
 }
 export function paraQue(P, c) {
   if (c.tipo === 'crew') return ['Ela pega glórias e funda colônias. Não serve de robonaut para construir fábrica. Se o foguete se perder, volta a LEO.'];
-  const n = areaSites(P).filter(s => s.site.tipo === c.esp).length, x = { thruster: 'É o **motor**. Sem um triângulo de thrust, o foguete não sai do lugar.', robonaut: 'É quem **prospecta** e, junto com uma refinery, **constrói a fábrica**.', refinery: 'Só serve para **construir fábrica**, junto com um robonaut. Leve-a só quando for construir.', ...K.PARA, ...M1.PARA }[c.tipo];
-  const jt = core(P) && K.comAsMinhas(P, c); return [x, ...(jt ? [`**Com as suas cartas:** ${jt.t}`] : []), c.esp === 'any' ? '**Tipo ANY:** qualquer fábrica sua o produz, e por isso ninguém o compra em LEO.' : `**Letra ${c.esp}** (${LETRAS[c.esp]}). Uma fábrica num site ${c.esp} produz o lado preto desta carta; vendido em LEO, ele rende ${P.preco(c.esp)} Aquas agora. Há ${plural(n, 'site', 'sites')} ${c.esp} na área deste cenário.`];
+  const n = areaSites(P).filter(s => s.site.tipo === c.esp).length, x = { thruster: 'É o **motor**. Sem um triângulo de thrust, o foguete não sai do lugar.', robonaut: 'É quem **prospecta** e, junto com uma refinery, **constrói a fábrica**.', refinery: 'Só serve para **construir fábrica**, junto com um robonaut. Leve-a só quando for construir.', ...K.PARA, ...M1.PARA, ...M2.PARA }[c.tipo];
+  const jt = core(P) && K.comAsMinhas(P, c); return [x, ...(jt ? [`**Com as suas cartas:** ${jt.t}`] : []), c.esp === '-' ? c.tipo === 'bernal' ? 'Nenhuma fábrica a produz: ela só vem da Terra, ou é montada no Home Bernal por 10 Aquas.' : 'Não se pesquisa nem se fabrica: vem da fila, quando uma Bernal é ancorada.' : c.esp === 'any' ? '**Tipo ANY:** qualquer fábrica sua o produz, e por isso ninguém o compra em LEO.' : `**Letra ${c.esp}** (${LETRAS[c.esp]}). Uma fábrica num site ${c.esp} produz o lado preto desta carta; vendido em LEO, ele rende ${P.preco(c.esp)} Aquas agora. Há ${plural(n, 'site', 'sites')} ${c.esp} na área deste cenário.`];
 }
 /** Um site, visto pelas cartas que você tem: o que dá para fazer e com quem. */
 export function oSite(P, no) {
-  const s = P.M.nos[no].site, z = P.M.nos[no].z, ag = P.agua(no), l = [], minhas = [...P.mao.map(id => ({ id, lado: 'f', onde: 'na mão' })), ...Object.entries(P.p).filter(([, x]) => x).flatMap(([k, x]) => x.cartas.map(c => ({ ...c, onde: { leo: 'em LEO', foguete: 'no Foguete', posto1: 'no Posto 1', posto2: 'no Posto 2', cargueiro: 'no Freighter' }[k] })))].filter(c => P.face(c).plat);
+  const s = P.M.nos[no].site, z = P.M.nos[no].z, ag = P.agua(no), l = [], minhas = [...P.mao.map(id => ({ id, lado: 'f', onde: 'na mão' })), ...Object.entries(P.p).filter(([, x]) => x).flatMap(([k, x]) => x.cartas.map(c => ({ ...c, onde: k === 'leo' ? P.home ? 'no Home Bernal' : 'em LEO' : k === 'orbita' ? 'em LEO' : k.startsWith('bernal') ? `na ${P.pil(k)}` : `no ${P.pil(k)}` })))].filter(c => P.face(c).plat);
   if (P.fabricas.has(no)) l.push(['Sua fábrica', `Vale 1 VP mais o preço da letra ${s.tipo}: ${P.preco(s.tipo)}. Ela produz cartas pretas de letra ${s.tipo} e 7 tanques por operação.`]);
   else if (P.claims.has(no)) l.push(['Sua Claim', `Com um robonaut e uma refinery aqui, vira fábrica: 1 VP mais o preço da letra ${s.tipo}, que passaria a ser ${[8, 5, 4][[...P.fabricas.keys()].filter(x => P.M.nos[x].site.tipo === s.tipo).length] ?? 4}.`]);
   else if (P.busted.has(no)) l.push(['Busted', 'A prospecção falhou aqui. Não há segunda chance, mas dá para reabastecer e pegar a glória.']);

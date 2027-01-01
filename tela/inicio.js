@@ -10,12 +10,13 @@ import { NOVIDADES } from '../novidades.js';
 import { AJUDA } from './textos.js';
 import { AJUDA as AJUDA_C } from './textos-campanha.js';
 import { AJUDA as AJUDA_1 } from './modulo1.js';
+import { AJUDA as AJUDA_2 } from './modulo2.js';
 import { MODULOS } from '../motor/modulos.js';
-const FUTUROS = [['Módulos 2 e 4', 'Colonization e Exodus, para ligar em cada partida, sozinhos ou juntos.']];
+const FUTUROS = [['Futures e Módulo 4', 'Os Futures, para quem joga com os Módulos 1 e 2, e o Exodus.']];
 const escolha = { jogo: 'sd', cenario: 'marte', cenarioCore: 'ceo', modulos: [], crew: 'CQ042f', modo: 'sail', nave: 'electric', ritmo: 'livre' };
 const nomeModo = c => c.modo === 'sail' ? 'Solar Sail' : { electric: 'Electric Rocket', laser: 'Laser Rocket', nuclear: 'Nuclear Rocket' }[c.nave];
 const antiga = c => c.versao !== (c.jogo === 'core' ? VERSAO_CORE : c.jogo === 'rfg' ? VERSAO_C : VERSAO);
-const nomeJogo = (c, D) => c.jogo === 'core' ? `Core · ${CENARIOS_CORE[c.cenario].nome}${c.modulos?.length ? ` · Módulo ${c.modulos.join(' e ')}` : ''}` : c.jogo === 'rfg' ? `Race for Glory · ${CENARIOS[c.cenario].nome}` : `Space Diamonds · ${nomeModo(c)}`, nomeCrew = (c, D) => D.rfg.crews.find(x => x.id === c.crew[0])[c.crew[1]].nome;
+const nomeJogo = (c, D) => c.jogo === 'core' ? `Core · ${CENARIOS_CORE[c.cenario].nome}${c.modulos?.length ? ` · ${c.modulos.length > 1 ? 'Módulos' : 'Módulo'} ${c.modulos.join(' e ')}` : ''}` : c.jogo === 'rfg' ? `Race for Glory · ${CENARIOS[c.cenario].nome}` : `Space Diamonds · ${nomeModo(c)}`, nomeCrew = (c, D) => D.rfg.crews.find(x => x.id === c.crew[0])[c.crew[1]].nome;
 const config = () => escolha.jogo === 'core' ? novaCore({ cenario: escolha.cenarioCore, modulos: [...escolha.modulos].sort(), crew: [escolha.crew.slice(0, -1), escolha.crew.at(-1)] }) : escolha.jogo === 'rfg' ? novaC({ cenario: escolha.cenario, crew: [escolha.crew.slice(0, -1), escolha.crew.at(-1)] }) : novaSD(escolha.modo, { nave: escolha.modo === 'rocket' ? escolha.nave : undefined, ritmo: escolha.ritmo });
 export function inicio({ D, comeca, abre }) {
   const ps = todas(), vivas = ps.filter(p => !p.fim), fins = ps.filter(p => p.fim);
@@ -37,5 +38,5 @@ export function inicio({ D, comeca, abre }) {
 }
 export function confirma(titulo, texto, sim, faz) { const d = janela(titulo, par(texto), el('div', { class: 'linha' }, el('button', { class: 'pri cresce', onclick: () => { d.close(); faz(); } }, sim), el('button', { class: 'cresce', onclick: () => d.close() }, 'Cancelar'))); }
 const GUIA = { core: ['Core', AJUDA_K, CENARIOS_CORE, 'As do CEO Solitaire e a meta do Altruism são do manual.'], rfg: ['Race for Glory', AJUDA_C, CENARIOS, 'As de In Pursuit of Happiness são do manual. As de Race to Mars são nossas, medidas com partidas automáticas.'], sd: ['Space Diamonds', AJUDA, null, 'São nossas, medidas com partidas automáticas.'] };
-export const comoSeJoga = (jogo, modulos = []) => { const [nome, base, cen, nota] = GUIA[jogo] ?? GUIA.sd, ajuda = jogo === 'core' && modulos.includes(1) ? [...base, ...AJUDA_1] : base; return janela(`Como se joga: ${nome}`, ajuda.map(([t, l]) => [el('h3', {}, t), l.map(par)]), el('h3', {}, 'Faixas de pontos'), el('p', { class: 'peq' }, nota), Object.entries(cen ? NIVEIS_C : NIVEIS).filter(([m]) => !cen || cen[m]).map(([m, l]) => el('p', {}, el('b', {}, `${cen ? cen[m].nome : m === 'sail' ? 'Sail' : 'Foguete'}: `), l.map(([n, t]) => `${n}+ ${t}`).join(' · ')))); };
+export const comoSeJoga = (jogo, modulos = []) => { const [nome, base, cen, nota] = GUIA[jogo] ?? GUIA.sd, ajuda = jogo === 'core' ? [...base, ...(modulos.includes(1) ? AJUDA_1 : []), ...(modulos.includes(2) ? AJUDA_2 : [])] : base; return janela(`Como se joga: ${nome}`, ajuda.map(([t, l]) => [el('h3', {}, t), l.map(par)]), el('h3', {}, 'Faixas de pontos'), el('p', { class: 'peq' }, nota), Object.entries(cen ? NIVEIS_C : NIVEIS).filter(([m]) => !cen || cen[m]).map(([m, l]) => el('p', {}, el('b', {}, `${cen ? cen[m].nome : m === 'sail' ? 'Sail' : 'Foguete'}: `), l.map(([n, t]) => `${n}+ ${t}`).join(' · ')))); };
 export const novidades = () => janela('Novidades', NOVIDADES.map(n => [el('h3', {}, `Versão ${n.v} · ${n.data.split('-').reverse().join('/')}`), ['novo', 'melhor', 'corrigido'].filter(k => n[k]).map(k => [el('b', {}, { novo: 'Novo', melhor: 'Melhorou', corrigido: 'Corrigido' }[k]), el('ul', {}, n[k].map(x => el('li', {}, x)))])]));

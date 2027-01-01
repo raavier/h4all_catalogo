@@ -6,7 +6,7 @@ import { conselhoCore } from './guia-core.js';
 
 const face = (P, id) => P.carta.get(id), tipo = (P, id) => face(P, id).tipo, AFETA = ['thruster', 'robonaut', 'refinery'];
 /** As viagens de um navio imaginário que sai de LEO com `t` tanques. */
-export function voaria(P, faces, t, x = {}) { const seco = Math.max(1, faces.reduce((a, f) => a + f.massa, 0)) * U, im = P.imagina(faces); return viagens(P.M, im.motores, { no: P.M.leo, wet: abastece(seco, t).wet, seco, cor: 'agua' }, P.ctx, im.regras, { maxTurnos: 7, ...x }); }
+export function voaria(P, faces, t, x = {}) { const seco = Math.max(1, faces.reduce((a, f) => a + f.massa, 0)) * U, im = P.imagina(faces); return viagens(P.M, im.motores, { no: P.porto, wet: abastece(seco, t).wet, seco, cor: 'agua' }, P.ctx, im.regras, { maxTurnos: 7, ...x }); }
 /** Quantos tanques levar até `no`: uma linha por carga que melhora a anterior. */
 export function cargas(P, faces, no, max = 24, prazo = 2500) { const fim = performance.now() + prazo, l = [], seco = Math.max(1, faces.reduce((a, f) => a + f.massa, 0)); for (let t = 0; t <= Math.min(max, 32 - seco); t += t < 8 ? 1 : 2) { if (performance.now() > fim) break; const r = voaria(P, faces, t, { alvo: no }).para(no); if (r && (!l.length || r.turnos < l.at(-1).turnos || r.perigos < l.at(-1).perigos)) l.push({ t, ...r }); } return l; }
 /** O valor de um site para quem chega com estas cartas, e as razões. */

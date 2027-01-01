@@ -2,9 +2,11 @@
 import { Core } from './core.js';
 import { comFrota } from './frota.js';
 import { comModulo1 } from './m1.js';
+import { comModulo2 } from './m2.js';
 
 export const MODULOS = {
   1: { nome: 'Terawatt', sobre: 'Freighters, Mobile Factories, GW/TW Thrusters e elevadores espaciais.', camada: comModulo1 },
+  2: { nome: 'Colonization', sobre: 'Bernals, que são colônias em órbita, e Colonists com profissão.', camada: comModulo2 },
 };
 const classes = new Map();
 /** Sempre a mesma classe para a mesma combinação: a cópia que testa uma escolha depende disso. */

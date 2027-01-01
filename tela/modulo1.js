@@ -6,7 +6,7 @@ import { cupulaTxt } from '../motor/m1.js';
 export const tem = P => !!P.config.modulos?.includes(1);
 /** Com que nave você vai mexer: só aparece quando há mais de uma. */
 export function escolheNave(P, ops, nao, acao) {
-  if (!tem(P)) return null; const sim = ops('nave'), n = nao('nave'), atual = n.find(o => o.sel) ?? null, todas = P.naves(); if (!todas.some(x => x.nave !== 'foguete')) return null; const livre = todas.filter(x => !x.motivo).length;
+  if (!P.naves) return null; const sim = ops('nave'), n = nao('nave'), atual = n.find(o => o.sel) ?? null, todas = P.naves(); if (!todas.some(x => x.nave !== 'foguete')) return null; const livre = todas.filter(x => !x.motivo).length;
   return el('section', { id: 'naves' }, el('h3', {}, 'Qual nave você move?'), el('p', { class: 'peq' }, livre ? 'Cada nave se move uma vez por ano, na ordem que você quiser. O mapa mostra o alcance da escolhida.' : 'Todas as naves já se moveram este ano.'),
     !P.naveMoveu && P.naveP && !atual && el('div', { class: 'rota sim' }, el('b', {}, `Escolhida: ${P.naveNome.replace(/^[oa] /, '')}`), ` em ${P.nome(P.no)}`), sim.map(({ o, i }) => el('button', { class: 'op', 'data-nave': o.nave, onclick: () => acao(i) }, el('b', {}, o.texto), el('small', {}, `Em ${P.nome(o.de)}${o.nave === 'cubo' && P.fabricas.has(o.de) ? `. Ao sair, a fábrica daqui acaba, até pousar em outra Claim sua` : ''}`))),
     n.length > 0 && el('details', {}, el('summary', {}, `Naves que não podem se mover, e por quê (${n.length})`), n.map(o => el('div', { class: 'nao' }, el('b', {}, o.texto), el('br'), el('small', {}, `${P.nome(o.de)}: ${o.motivo} (${o.regra})`)))));
